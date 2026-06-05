@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  KIFI VPN — Fox adaptive icon foreground (108 × 108 dp, safe zone 72 × 72 dp centred)
+  Flat 2D fox: orange head, white muzzle/cheeks, pointy ears, black details.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- ── Left ear (orange outer) ── -->
+    <path
+        android:fillColor="#E8651A"
+        android:pathData="M32,52 L40,24 L52,46 Z"/>
+    <!-- Left ear inner (white) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,49 L41,30 L50,46 Z"/>
+
+    <!-- ── Right ear (orange outer) ── -->
+    <path
+        android:fillColor="#E8651A"
+        android:pathData="M76,52 L68,24 L56,46 Z"/>
+    <!-- Right ear inner (white) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M72,49 L67,30 L58,46 Z"/>
+
+    <!-- ── Head (rounded orange) ── -->
+    <path
+        android:fillColor="#F07A28"
+        android:pathData="M54,38 m-22,0 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0"/>
+
+    <!-- ── White cheek / muzzle area ── -->
+    <!-- Left cheek -->
+    <path
+        android:fillColor="#FFF3E0"
+        android:pathData="M38,58 Q34,52 38,48 Q42,44 46,50 Q48,56 44,60 Q41,63 38,58 Z"/>
+    <!-- Right cheek -->
+    <path
+        android:fillColor="#FFF3E0"
+        android:pathData="M70,58 Q74,52 70,48 Q66,44 62,50 Q60,56 64,60 Q67,63 70,58 Z"/>
+    <!-- Centre muzzle -->
+    <path
+        android:fillColor="#FFF3E0"
+        android:pathData="M44,56 Q54,66 64,56 Q64,66 54,70 Q44,66 44,56 Z"/>
+
+    <!-- ── Eyes (black pupils with white shine) ── -->
+    <!-- Left eye -->
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M44,50 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,48 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0"/>
+    <!-- Right eye -->
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M64,50 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M61,48 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0"/>
+
+    <!-- ── Nose ── -->
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M51,59 Q54,56 57,59 Q54,63 51,59 Z"/>
+
+    <!-- ── Mouth lines ── -->
+    <path
+        android:fillColor="#1A1A1A"
+        android:strokeColor="#1A1A1A"
+        android:strokeWidth="1.2"
+        android:pathData="M54,63 L50,67 M54,63 L58,67"/>
+
+    <!-- ── Tail tip peeking at bottom ── -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,88 Q54,78 66,88 Q54,96 42,88 Z"/>
+    <path
+        android:fillColor="#F07A28"
+        android:pathData="M36,96 Q42,82 54,80 Q66,82 72,96 Q54,104 36,96 Z"/>
+    <!-- Tail white tip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,96 Q54,90 64,96 Q54,102 44,96 Z"/>
+
+</vector>

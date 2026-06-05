@@ -1,0 +1,45 @@
+import 'package:vless_vpn_app/data/datasources/server_local_datasource.dart';
+import 'package:vless_vpn_app/domain/entities/server.dart';
+import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
+import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
+
+class ServerRepositoryImpl implements ServerRepository {
+  final ServerLocalDatasource _localDatasource;
+
+  const ServerRepositoryImpl(this._localDatasource);
+
+  @override
+  Future<List<Server>> getServers() => _localDatasource.getServers();
+
+  @override
+  Future<void> addServer(Server server) => _localDatasource.addServer(server);
+
+  @override
+  Future<void> deleteServer(String id) => _localDatasource.deleteServer(id);
+
+  @override
+  Future<String?> getSelectedServerId() => _localDatasource.getSelectedServerId();
+
+  @override
+  Future<void> setSelectedServerId(String id) => _localDatasource.setSelectedServerId(id);
+
+  @override
+  Future<SplitTunnelConfig> getSplitTunnelConfig() => _localDatasource.getSplitTunnelConfig();
+
+  @override
+  Future<void> saveSplitTunnelConfig(SplitTunnelConfig config) =>
+      _localDatasource.saveSplitTunnelConfig(config);
+
+  @override
+  Future<String?> getSubscriptionUrl() => _localDatasource.getSubscriptionUrl();
+
+  @override
+  Future<void> saveSubscriptionUrl(String? url) => _localDatasource.saveSubscriptionUrl(url);
+
+  @override
+  Future<DateTime?> getSubscriptionLastUpdate() => _localDatasource.getSubscriptionLastUpdate();
+
+  @override
+  Future<void> saveSubscriptionLastUpdate(DateTime dt) =>
+      _localDatasource.saveSubscriptionLastUpdate(dt);
+}

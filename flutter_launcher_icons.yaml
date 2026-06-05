@@ -1,0 +1,13 @@
+flutter_launcher_icons:
+  # Android adaptive launcher icon
+  android: true
+  ios: false
+  image_path: "assets/images/app_icon.png"
+  adaptive_icon_background: "#FFF8F0"
+  adaptive_icon_foreground: "assets/images/app_icon.png"
+  min_sdk_android: 21
+
+# Notification bar icon (status bar) — separate PNG, generated manually:
+#   1. Put white silhouette PNG → assets/images/notification_icon.png
+#   2. Run: ./scripts/gen_notification_icon.sh
+#   3. Rebuild the app
