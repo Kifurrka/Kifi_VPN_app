@@ -42,6 +42,10 @@ ios/Runner/GeneratedPluginRegistrant.*
 .env.*
 *.pem
 
+# Native AAR (build/copy locally per README, >100 MB)
+android/libs/*
+!android/libs/.gitkeep
+
 # External native deps (build separately per README)
 hiddify-core/
 
