@@ -2,18 +2,21 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
+import 'package:vless_vpn_app/core/utils/server_pinger.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
 import 'package:vless_vpn_app/domain/usecases/add_server_from_link.dart';
 import 'package:vless_vpn_app/domain/usecases/add_servers_from_subscription.dart';
 import 'package:vless_vpn_app/domain/usecases/delete_server.dart';
 import 'package:vless_vpn_app/domain/usecases/get_servers.dart';
+import 'package:vless_vpn_app/domain/usecases/update_subscription.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 
 class MockGetServers extends Mock implements GetServers {}
 class MockAddServerFromLink extends Mock implements AddServerFromLink {}
 class MockAddServersFromSubscription extends Mock implements AddServersFromSubscription {}
 class MockDeleteServer extends Mock implements DeleteServer {}
+class MockUpdateSubscription extends Mock implements UpdateSubscription {}
 class MockServerRepository extends Mock implements ServerRepository {}
 
 void main() {
@@ -21,6 +24,7 @@ void main() {
   late MockAddServerFromLink mockAddServerFromLink;
   late MockAddServersFromSubscription mockAddServersFromSubscription;
   late MockDeleteServer mockDeleteServer;
+  late MockUpdateSubscription mockUpdateSubscription;
   late MockServerRepository mockRepo;
 
   final testServer = Server(
@@ -36,6 +40,7 @@ void main() {
     mockAddServerFromLink = MockAddServerFromLink();
     mockAddServersFromSubscription = MockAddServersFromSubscription();
     mockDeleteServer = MockDeleteServer();
+    mockUpdateSubscription = MockUpdateSubscription();
     mockRepo = MockServerRepository();
   });
 
@@ -44,8 +49,10 @@ void main() {
         addServerFromLink: mockAddServerFromLink,
         addServersFromSubscription: mockAddServersFromSubscription,
         deleteServer: mockDeleteServer,
+        updateSubscription: mockUpdateSubscription,
         serverRepository: mockRepo,
         deepLinkService: DeepLinkService(),
+        serverPinger: const ServerPinger(),
       );
 
   group('ServerListCubit.loadServers', () {

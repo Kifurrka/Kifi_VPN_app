@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:equatable/equatable.dart';
 
 enum SplitTunnelMode {
@@ -13,24 +15,31 @@ class AppRule extends Equatable {
   final String appName;
   final bool isEnabled;
 
+  /// Raw PNG bytes of the app icon (Android). Null on desktop / when missing.
+  final Uint8List? iconBytes;
+
   const AppRule({
     required this.packageName,
     required this.appName,
     this.isEnabled = false,
+    this.iconBytes,
   });
 
   AppRule copyWith({
     String? packageName,
     String? appName,
     bool? isEnabled,
+    Uint8List? iconBytes,
   }) {
     return AppRule(
       packageName: packageName ?? this.packageName,
       appName: appName ?? this.appName,
       isEnabled: isEnabled ?? this.isEnabled,
+      iconBytes: iconBytes ?? this.iconBytes,
     );
   }
 
+  // iconBytes is display-only data and intentionally excluded from equality.
   @override
   List<Object?> get props => [packageName, appName, isEnabled];
 }

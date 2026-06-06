@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:vless_vpn_app/core/localization/app_strings.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/core/utils/server_grouper.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
+import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
 import 'package:vless_vpn_app/presentation/widgets/add_server_sheet.dart';
@@ -24,37 +26,13 @@ class _ServersPageState extends State<ServersPage> {
     context.read<ServerListCubit>().loadServers();
   }
 
-  Future<void> _showAddSheet() async {
-    final cubit = context.read<ServerListCubit>();
-    final result = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => BlocProvider.value(
-        value: cubit,
-        child: AddServerSheet(
-          onAddLink: (link) async {
-            final server = await cubit.addFromLink(link);
-            return server != null ? 1 : null;
-          },
-          onAddSubscription: (url) async {
-            final count = await cubit.addFromSubscriptionUrl(url);
-            return count > 0 ? count : null;
-          },
-        ),
-      ),
-    );
+  Future<void> _handleAdd() => runSmartAddFlow(context);
 
-    if ((result ?? 0) > 0 && mounted) {
-      final msg = result == 1
-          ? 'Node added'
-          : '$result nodes imported';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-    }
-  }
+  Future<void> _pingAll() => context.read<ServerListCubit>().pingAll();
 
   Future<void> _refreshSubscription() async {
     final cubit = context.read<ServerListCubit>();
+    final strings = context.strings;
     final changed = await cubit.refreshSubscription();
     if (!mounted) return;
 
@@ -62,8 +40,8 @@ class _ServersPageState extends State<ServersPage> {
       SnackBar(
         content: Text(
           changed > 0
-              ? '$changed node(s) updated'
-              : 'Subscription is up to date',
+              ? strings.nodesUpdated(changed)
+              : strings.subscriptionUpToDate,
         ),
       ),
     );
@@ -71,6 +49,7 @@ class _ServersPageState extends State<ServersPage> {
 
   void _deleteServer(Server server) {
     final cubit = context.read<ServerListCubit>();
+    final strings = context.strings;
     final backup = server;
 
     cubit.removeServer(server.id);
@@ -78,9 +57,9 @@ class _ServersPageState extends State<ServersPage> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Removed "${server.name}"'),
+        content: Text(strings.removed(server.name)),
         action: SnackBarAction(
-          label: 'UNDO',
+          label: strings.undo,
           onPressed: () => cubit.restoreServer(backup),
         ),
         duration: const Duration(seconds: 5),
@@ -88,9 +67,36 @@ class _ServersPageState extends State<ServersPage> {
     );
   }
 
+  Future<void> _deleteSubscription(ServerGroup group) async {
+    final cubit = context.read<ServerListCubit>();
+    final strings = context.strings;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.deleteSubscription),
+        content: Text(strings.deleteSubscriptionConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(strings.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.disconnected),
+            child: Text(strings.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await cubit.deleteSubscriptionGroup(group.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final strings = context.strings;
 
     return TechGridBackground(
       showGlow: false,
@@ -98,26 +104,47 @@ class _ServersPageState extends State<ServersPage> {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: Text(
-            'NODES',
+            strings.nodesTitle,
             style: AppTypography.display('', color: colors.textPrimary, size: 22),
           ),
           actions: [
             BlocBuilder<ServerListCubit, ServerListState>(
               builder: (context, state) {
-                return IconButton(
-                  tooltip: 'Refresh subscription',
-                  onPressed: state is ServerListLoaded ? _refreshSubscription : null,
-                  icon: const Icon(Icons.sync_rounded),
+                final loaded = state is ServerListLoaded && state.servers.isNotEmpty;
+                final isPinging = state is ServerListLoaded && state.isPinging;
+                return Row(
+                  children: [
+                    IconButton(
+                      tooltip: strings.pingAll,
+                      onPressed: loaded && !isPinging ? _pingAll : null,
+                      icon: isPinging
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primary,
+                              ),
+                            )
+                          : const Icon(Icons.network_check_rounded),
+                    ),
+                    IconButton(
+                      tooltip: strings.refreshSubscription,
+                      onPressed:
+                          state is ServerListLoaded ? _refreshSubscription : null,
+                      icon: const Icon(Icons.sync_rounded),
+                    ),
+                  ],
                 );
               },
             ),
           ],
         ),
         floatingActionButton: FloatingActionButton.extended(
-          onPressed: _showAddSheet,
+          onPressed: _handleAdd,
           icon: const Icon(Icons.add_link_rounded),
           label: Text(
-            'ADD',
+            strings.add,
             style: AppTypography.label('', size: 11),
           ),
         ),
@@ -155,7 +182,7 @@ class _ServersPageState extends State<ServersPage> {
                       ElevatedButton(
                         onPressed: () =>
                             context.read<ServerListCubit>().loadServers(),
-                        child: const Text('Retry'),
+                        child: Text(strings.retry),
                       ),
                     ],
                   ),
@@ -165,7 +192,7 @@ class _ServersPageState extends State<ServersPage> {
 
             if (state is ServerListLoaded) {
               if (state.servers.isEmpty) {
-                return _EmptyState(onAdd: _showAddSheet);
+                return _EmptyState(onAdd: _handleAdd, strings: strings);
               }
 
               final isConnected = context
@@ -184,17 +211,16 @@ class _ServersPageState extends State<ServersPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SectionHeader(
-                        title: group.title,
+                        title: group.id == 'direct'
+                            ? strings.directLinks
+                            : strings.subscriptionGroup,
                         subtitle: group.subtitle,
                         trailing: group.id != 'direct'
-                            ? IconButton(
-                                tooltip: 'Refresh subscription',
-                                onPressed: _refreshSubscription,
-                                icon: Icon(
-                                  Icons.cloud_sync_rounded,
-                                  color: colors.textSecondary,
-                                  size: 20,
-                                ),
+                            ? _SubscriptionMenu(
+                                onRefresh: _refreshSubscription,
+                                onDelete: () => _deleteSubscription(group),
+                                strings: strings,
+                                color: colors.textSecondary,
                               )
                             : null,
                       ),
@@ -205,13 +231,16 @@ class _ServersPageState extends State<ServersPage> {
                         return ServerTile(
                           server: server,
                           isSelected: isSelected,
+                          latencyMs: state.pings[server.id],
+                          isPinging: state.isPinging &&
+                              !state.pings.containsKey(server.id),
+                          hasPingResult: state.pings.containsKey(server.id),
                           onTap: () {
                             if (isConnected) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Disconnect before switching nodes',
-                                  ),
+                                SnackBar(
+                                  content:
+                                      Text(strings.disconnectBeforeSwitching),
                                 ),
                               );
                               return;
@@ -237,10 +266,59 @@ class _ServersPageState extends State<ServersPage> {
   }
 }
 
+class _SubscriptionMenu extends StatelessWidget {
+  final VoidCallback onRefresh;
+  final VoidCallback onDelete;
+  final AppStrings strings;
+  final Color color;
+
+  const _SubscriptionMenu({
+    required this.onRefresh,
+    required this.onDelete,
+    required this.strings,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      icon: Icon(Icons.more_vert_rounded, color: color, size: 20),
+      onSelected: (value) {
+        if (value == 'refresh') onRefresh();
+        if (value == 'delete') onDelete();
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: 'refresh',
+          child: Row(
+            children: [
+              const Icon(Icons.cloud_sync_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(strings.refreshSubscription),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'delete',
+          child: Row(
+            children: [
+              const Icon(Icons.delete_outline_rounded,
+                  size: 18, color: AppColors.disconnected),
+              const SizedBox(width: 10),
+              Text(strings.deleteSubscription),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _EmptyState extends StatelessWidget {
   final VoidCallback onAdd;
+  final AppStrings strings;
 
-  const _EmptyState({required this.onAdd});
+  const _EmptyState({required this.onAdd, required this.strings});
 
   @override
   Widget build(BuildContext context) {
@@ -270,12 +348,12 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              'NO NODES',
+              strings.noNodesTitle,
               style: AppTypography.display('', color: colors.textPrimary, size: 20),
             ),
             const SizedBox(height: 8),
             Text(
-              'Add a vless:// link or subscription URL',
+              strings.noNodesSubtitle,
               style: AppTypography.mono(
                 '',
                 color: colors.textSecondary,
@@ -287,7 +365,7 @@ class _EmptyState extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: onAdd,
               icon: const Icon(Icons.add_link_rounded),
-              label: const Text('Add Node'),
+              label: Text(strings.addNode),
             ),
           ],
         ),

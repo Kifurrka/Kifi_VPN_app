@@ -8,13 +8,33 @@ class ServerTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
+  /// Measured latency in ms. Null = not measured or unreachable.
+  final int? latencyMs;
+
+  /// Whether a ping for this server is currently in-flight.
+  final bool isPinging;
+
+  /// True once a ping completed (so null latency means "unreachable").
+  final bool hasPingResult;
+
   const ServerTile({
     super.key,
     required this.server,
     required this.isSelected,
     required this.onTap,
     required this.onDelete,
+    this.latencyMs,
+    this.isPinging = false,
+    this.hasPingResult = false,
   });
+
+  Color _latencyColor() {
+    final ms = latencyMs;
+    if (ms == null) return AppColors.disconnected;
+    if (ms < 150) return AppColors.connected;
+    if (ms < 400) return AppColors.connecting;
+    return AppColors.disconnected;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,16 +148,67 @@ class ServerTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (isSelected)
+                _PingBadge(
+                  isPinging: isPinging,
+                  hasResult: hasPingResult,
+                  latencyMs: latencyMs,
+                  color: _latencyColor(),
+                ),
+                if (isSelected) ...[
+                  const SizedBox(width: 8),
                   const Icon(
                     Icons.check_circle_rounded,
                     color: AppColors.accent,
                     size: 22,
                   ),
+                ],
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PingBadge extends StatelessWidget {
+  final bool isPinging;
+  final bool hasResult;
+  final int? latencyMs;
+  final Color color;
+
+  const _PingBadge({
+    required this.isPinging,
+    required this.hasResult,
+    required this.latencyMs,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (isPinging) {
+      return const SizedBox(
+        width: 14,
+        height: 14,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: AppColors.primary,
+        ),
+      );
+    }
+    if (!hasResult) return const SizedBox.shrink();
+
+    final label = latencyMs != null ? '$latencyMs ms' : '—';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.label(label, color: color, size: 10),
       ),
     );
   }

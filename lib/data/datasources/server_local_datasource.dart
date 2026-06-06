@@ -3,6 +3,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/errors/exceptions.dart';
 import 'package:vless_vpn_app/data/models/server_model.dart';
+import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 
@@ -18,6 +19,10 @@ abstract class ServerLocalDatasource {
   Future<void> saveSubscriptionUrl(String? url);
   Future<DateTime?> getSubscriptionLastUpdate();
   Future<void> saveSubscriptionLastUpdate(DateTime dt);
+  Future<ConnectionSettings> getConnectionSettings();
+  Future<void> saveConnectionSettings(ConnectionSettings settings);
+  Future<bool> getPinEnabledApps();
+  Future<void> savePinEnabledApps(bool value);
 }
 
 class ServerLocalDatasourceImpl implements ServerLocalDatasource {
@@ -130,4 +135,46 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
   @override
   Future<void> saveSubscriptionLastUpdate(DateTime dt) async =>
       _settingsBox.put(AppConstants.subscriptionLastUpdateKey, dt.millisecondsSinceEpoch);
+
+  @override
+  Future<ConnectionSettings> getConnectionSettings() async {
+    try {
+      final mtu = _settingsBox.get(AppConstants.antiDpiMtuKey) as int?;
+      final fragmentEnabled =
+          _settingsBox.get(AppConstants.fragmentEnabledKey) as bool?;
+      final fragmentLength =
+          _settingsBox.get(AppConstants.fragmentLengthKey) as String?;
+      final fragmentInterval =
+          _settingsBox.get(AppConstants.fragmentIntervalKey) as String?;
+
+      return ConnectionSettings(
+        mtu: mtu ?? AppConstants.defaultMtu,
+        fragmentEnabled: fragmentEnabled ?? false,
+        fragmentLength: fragmentLength ?? AppConstants.defaultFragmentLength,
+        fragmentInterval:
+            fragmentInterval ?? AppConstants.defaultFragmentInterval,
+      );
+    } catch (e) {
+      return const ConnectionSettings();
+    }
+  }
+
+  @override
+  Future<void> saveConnectionSettings(ConnectionSettings settings) async {
+    await _settingsBox.put(AppConstants.antiDpiMtuKey, settings.mtu);
+    await _settingsBox.put(
+        AppConstants.fragmentEnabledKey, settings.fragmentEnabled);
+    await _settingsBox.put(
+        AppConstants.fragmentLengthKey, settings.fragmentLength);
+    await _settingsBox.put(
+        AppConstants.fragmentIntervalKey, settings.fragmentInterval);
+  }
+
+  @override
+  Future<bool> getPinEnabledApps() async =>
+      _settingsBox.get(AppConstants.pinEnabledAppsKey) as bool? ?? true;
+
+  @override
+  Future<void> savePinEnabledApps(bool value) async =>
+      _settingsBox.put(AppConstants.pinEnabledAppsKey, value);
 }

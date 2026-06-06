@@ -1,0 +1,503 @@
+import 'package:flutter/widgets.dart';
+
+/// Supported UI languages.
+enum AppLanguage {
+  en,
+  ru;
+
+  String get code => switch (this) {
+        AppLanguage.en => 'en',
+        AppLanguage.ru => 'ru',
+      };
+
+  Locale get locale => Locale(code);
+
+  /// Human-readable name shown in the language picker.
+  String get displayName => switch (this) {
+        AppLanguage.en => 'English',
+        AppLanguage.ru => 'Русский',
+      };
+
+  static AppLanguage fromCode(String? code) => switch (code) {
+        'ru' => AppLanguage.ru,
+        _ => AppLanguage.en,
+      };
+}
+
+/// Centralized UI strings. Edit text here (and in [AppStringsRu]) to change
+/// every label, button and message across the Flutter UI in one place.
+///
+/// Native Android notification texts live in
+/// `android/app/src/main/res/values{,-ru}/strings.xml`.
+abstract class AppStrings {
+  const AppStrings();
+
+  static AppStrings of(AppLanguage language) => switch (language) {
+        AppLanguage.en => const AppStringsEn(),
+        AppLanguage.ru => const AppStringsRu(),
+      };
+
+  // ── Brand ────────────────────────────────────────────────────────────
+  String get appName => 'KIFI VPN';
+  String get appTagline;
+
+  // ── Navigation ───────────────────────────────────────────────────────
+  String get navHome;
+  String get navNodes;
+  String get navSplit;
+  String get navConfig;
+
+  // ── Home / connection status ─────────────────────────────────────────
+  String get statusStandby;
+  String get statusConnecting;
+  String get statusConnected;
+  String get statusDisconnecting;
+  String get statusError;
+  String get uptime;
+  String get selectNode;
+  String get selectNodeFirst;
+  String get addSubscription;
+  String errorPrefix(String message);
+
+  // ── Nodes ────────────────────────────────────────────────────────────
+  String get nodesTitle;
+  String get refreshSubscription;
+  String get add;
+  String get pingAll;
+  String get pinging;
+  String get noNodesTitle;
+  String get noNodesSubtitle;
+  String get addNode;
+  String get nodeAdded;
+  String nodesImported(int count);
+  String nodesUpdated(int count);
+  String get subscriptionUpToDate;
+  String removed(String name);
+  String get undo;
+  String get disconnectBeforeSwitching;
+  String get directLinks;
+  String get subscriptionGroup;
+  String serverCount(int count);
+  String get retry;
+  String get deleteSubscription;
+  String get deleteSubscriptionConfirm;
+  String get delete;
+  String get cancel;
+  String get nothingToImport;
+
+  // ── Split tunneling ──────────────────────────────────────────────────
+  String get splitTitle;
+  String searchHint(bool isDesktop);
+  String excludeLabel(bool isDesktop);
+  String includeLabel(bool isDesktop);
+  String loadingLabel(bool isDesktop);
+  String couldNotLoadApps(String error);
+  String get autoConfigure;
+  String autoConfigureDone(int count);
+
+  // ── Config / settings ────────────────────────────────────────────────
+  String get configTitle;
+  String get vpnModuleSection;
+  String get splitTunneling;
+  String routingSubtitle(bool isDesktop);
+  String get appearanceSection;
+  String get theme;
+  String get language;
+  String get connectionSection;
+  String get antiDpiSettings;
+  String get mtu;
+  String get mtuSubtitle;
+  String get fragment;
+  String get fragmentSubtitle;
+  String get fragmentLength;
+  String get fragmentInterval;
+  String get pinEnabledApps;
+  String get pinEnabledAppsSubtitle;
+  String get systemInfoSection;
+  String get version;
+  String get engine;
+  String get protocol;
+
+  // ── Add server sheet ─────────────────────────────────────────────────
+  String get addNodeTitle;
+  String get subBadge;
+  String get importAllNodes;
+  String get vlessOrSubDescription;
+  String get subHint;
+  String get vlessHint;
+  String get allNodesGrouped;
+  String get clipboardEmpty;
+  String get pasteVlessOrSub;
+  String get noServersFound;
+  String get invalidLink;
+  String get importSubscription;
+  String get paste;
+}
+
+class AppStringsEn extends AppStrings {
+  const AppStringsEn();
+
+  @override
+  String get appTagline => 'vless / reality';
+
+  @override
+  String get navHome => 'HOME';
+  @override
+  String get navNodes => 'NODES';
+  @override
+  String get navSplit => 'SPLIT';
+  @override
+  String get navConfig => 'CONFIG';
+
+  @override
+  String get statusStandby => 'STANDBY';
+  @override
+  String get statusConnecting => 'ESTABLISHING LINK...';
+  @override
+  String get statusConnected => 'SECURE TUNNEL ACTIVE';
+  @override
+  String get statusDisconnecting => 'CLOSING TUNNEL...';
+  @override
+  String get statusError => 'CONNECTION ERROR';
+  @override
+  String get uptime => 'UPTIME';
+  @override
+  String get selectNode => 'SELECT NODE →';
+  @override
+  String get selectNodeFirst => 'Select a node first';
+  @override
+  String get addSubscription => 'Add subscription';
+  @override
+  String errorPrefix(String message) => 'ERR: $message';
+
+  @override
+  String get nodesTitle => 'NODES';
+  @override
+  String get refreshSubscription => 'Refresh subscription';
+  @override
+  String get add => 'ADD';
+  @override
+  String get pingAll => 'Ping All';
+  @override
+  String get pinging => 'Pinging…';
+  @override
+  String get noNodesTitle => 'NO NODES';
+  @override
+  String get noNodesSubtitle => 'Add a vless:// link or subscription URL';
+  @override
+  String get addNode => 'Add Node';
+  @override
+  String get nodeAdded => 'Node added';
+  @override
+  String nodesImported(int count) => '$count nodes imported';
+  @override
+  String nodesUpdated(int count) => '$count node(s) updated';
+  @override
+  String get subscriptionUpToDate => 'Subscription is up to date';
+  @override
+  String removed(String name) => 'Removed "$name"';
+  @override
+  String get undo => 'UNDO';
+  @override
+  String get disconnectBeforeSwitching => 'Disconnect before switching nodes';
+  @override
+  String get directLinks => 'DIRECT LINKS';
+  @override
+  String get subscriptionGroup => 'SUBSCRIPTION';
+  @override
+  String serverCount(int count) => '$count server${count == 1 ? '' : 's'}';
+  @override
+  String get retry => 'Retry';
+  @override
+  String get deleteSubscription => 'Delete subscription';
+  @override
+  String get deleteSubscriptionConfirm =>
+      'Delete this subscription and all of its nodes?';
+  @override
+  String get delete => 'Delete';
+  @override
+  String get cancel => 'Cancel';
+  @override
+  String get nothingToImport => 'No valid link in clipboard';
+
+  @override
+  String get splitTitle => 'SPLIT';
+  @override
+  String searchHint(bool isDesktop) =>
+      isDesktop ? 'Search process...' : 'Search app...';
+  @override
+  String excludeLabel(bool isDesktop) =>
+      isDesktop ? 'Exclude processes' : 'Exclude apps';
+  @override
+  String includeLabel(bool isDesktop) =>
+      isDesktop ? 'Include processes' : 'Include apps';
+  @override
+  String loadingLabel(bool isDesktop) =>
+      isDesktop ? 'Loading processes...' : 'Loading apps...';
+  @override
+  String couldNotLoadApps(String error) => 'Could not load apps: $error';
+  @override
+  String get autoConfigure => 'Auto-configure';
+  @override
+  String autoConfigureDone(int count) => '$count Russian app(s) excluded';
+
+  @override
+  String get configTitle => 'CONFIG';
+  @override
+  String get vpnModuleSection => 'VPN MODULE';
+  @override
+  String get splitTunneling => 'Split Tunneling';
+  @override
+  String routingSubtitle(bool isDesktop) =>
+      isDesktop ? 'Per-process routing rules' : 'Per-app routing rules';
+  @override
+  String get appearanceSection => 'APPEARANCE';
+  @override
+  String get theme => 'Theme';
+  @override
+  String get language => 'Language';
+  @override
+  String get connectionSection => 'CONNECTION';
+  @override
+  String get antiDpiSettings => 'Anti-DPI Settings';
+  @override
+  String get mtu => 'MTU';
+  @override
+  String get mtuSubtitle => 'TUN interface MTU (default 1500)';
+  @override
+  String get fragment => 'Fragment';
+  @override
+  String get fragmentSubtitle => 'Split TLS ClientHello to bypass DPI';
+  @override
+  String get fragmentLength => 'Fragment Length';
+  @override
+  String get fragmentInterval => 'Fragment Interval';
+  @override
+  String get pinEnabledApps => 'Pin enabled apps on top';
+  @override
+  String get pinEnabledAppsSubtitle =>
+      'Keep selected apps at the top of the list';
+  @override
+  String get systemInfoSection => 'SYSTEM INFO';
+  @override
+  String get version => 'Version';
+  @override
+  String get engine => 'Engine';
+  @override
+  String get protocol => 'Protocol';
+
+  @override
+  String get addNodeTitle => 'ADD NODE';
+  @override
+  String get subBadge => 'SUB';
+  @override
+  String get importAllNodes => 'Import all nodes from subscription endpoint';
+  @override
+  String get vlessOrSubDescription =>
+      'vless:// link or http(s):// subscription URL';
+  @override
+  String get subHint => 'http://host:port/sub/<token>';
+  @override
+  String get vlessHint => 'vless://uuid@host:port?security=reality&...';
+  @override
+  String get allNodesGrouped =>
+      'All VLESS nodes will be grouped under subscription';
+  @override
+  String get clipboardEmpty => 'Clipboard is empty';
+  @override
+  String get pasteVlessOrSub => 'Paste vless:// or subscription URL';
+  @override
+  String get noServersFound => 'No servers found. Check subscription URL.';
+  @override
+  String get invalidLink => 'Invalid link. Check vless:// format.';
+  @override
+  String get importSubscription => 'Import Subscription';
+  @override
+  String get paste => 'Paste';
+}
+
+class AppStringsRu extends AppStrings {
+  const AppStringsRu();
+
+  @override
+  String get appTagline => 'vless / reality';
+
+  @override
+  String get navHome => 'ГЛАВНАЯ';
+  @override
+  String get navNodes => 'СЕРВЕРЫ';
+  @override
+  String get navSplit => 'СПЛИТ';
+  @override
+  String get navConfig => 'НАСТРОЙКИ';
+
+  @override
+  String get statusStandby => 'ОЖИДАНИЕ';
+  @override
+  String get statusConnecting => 'УСТАНОВКА СОЕДИНЕНИЯ...';
+  @override
+  String get statusConnected => 'ТУННЕЛЬ АКТИВЕН';
+  @override
+  String get statusDisconnecting => 'ЗАКРЫТИЕ ТУННЕЛЯ...';
+  @override
+  String get statusError => 'ОШИБКА СОЕДИНЕНИЯ';
+  @override
+  String get uptime => 'ВРЕМЯ';
+  @override
+  String get selectNode => 'ВЫБРАТЬ СЕРВЕР →';
+  @override
+  String get selectNodeFirst => 'Сначала выберите сервер';
+  @override
+  String get addSubscription => 'Добавить подписку';
+  @override
+  String errorPrefix(String message) => 'ОШИБКА: $message';
+
+  @override
+  String get nodesTitle => 'СЕРВЕРЫ';
+  @override
+  String get refreshSubscription => 'Обновить подписку';
+  @override
+  String get add => 'ДОБАВИТЬ';
+  @override
+  String get pingAll => 'Пинг всех';
+  @override
+  String get pinging => 'Проверка…';
+  @override
+  String get noNodesTitle => 'НЕТ СЕРВЕРОВ';
+  @override
+  String get noNodesSubtitle => 'Добавьте vless:// ссылку или URL подписки';
+  @override
+  String get addNode => 'Добавить сервер';
+  @override
+  String get nodeAdded => 'Сервер добавлен';
+  @override
+  String nodesImported(int count) => 'Импортировано серверов: $count';
+  @override
+  String nodesUpdated(int count) => 'Обновлено серверов: $count';
+  @override
+  String get subscriptionUpToDate => 'Подписка актуальна';
+  @override
+  String removed(String name) => 'Удалён «$name»';
+  @override
+  String get undo => 'ОТМЕНА';
+  @override
+  String get disconnectBeforeSwitching =>
+      'Отключитесь перед сменой сервера';
+  @override
+  String get directLinks => 'ПРЯМЫЕ ССЫЛКИ';
+  @override
+  String get subscriptionGroup => 'ПОДПИСКА';
+  @override
+  String serverCount(int count) => '$count сервер(ов)';
+  @override
+  String get retry => 'Повторить';
+  @override
+  String get deleteSubscription => 'Удалить подписку';
+  @override
+  String get deleteSubscriptionConfirm =>
+      'Удалить эту подписку и все её серверы?';
+  @override
+  String get delete => 'Удалить';
+  @override
+  String get cancel => 'Отмена';
+  @override
+  String get nothingToImport => 'В буфере обмена нет ссылки';
+
+  @override
+  String get splitTitle => 'СПЛИТ';
+  @override
+  String searchHint(bool isDesktop) =>
+      isDesktop ? 'Поиск процесса...' : 'Поиск приложения...';
+  @override
+  String excludeLabel(bool isDesktop) =>
+      isDesktop ? 'Исключить процессы' : 'Исключить приложения';
+  @override
+  String includeLabel(bool isDesktop) =>
+      isDesktop ? 'Включить процессы' : 'Включить приложения';
+  @override
+  String loadingLabel(bool isDesktop) =>
+      isDesktop ? 'Загрузка процессов...' : 'Загрузка приложений...';
+  @override
+  String couldNotLoadApps(String error) =>
+      'Не удалось загрузить приложения: $error';
+  @override
+  String get autoConfigure => 'Автонастройка';
+  @override
+  String autoConfigureDone(int count) =>
+      'Исключено российских приложений: $count';
+
+  @override
+  String get configTitle => 'НАСТРОЙКИ';
+  @override
+  String get vpnModuleSection => 'VPN МОДУЛЬ';
+  @override
+  String get splitTunneling => 'Раздельное туннелирование';
+  @override
+  String routingSubtitle(bool isDesktop) => isDesktop
+      ? 'Правила маршрутизации по процессам'
+      : 'Правила маршрутизации по приложениям';
+  @override
+  String get appearanceSection => 'ОФОРМЛЕНИЕ';
+  @override
+  String get theme => 'Тема';
+  @override
+  String get language => 'Язык';
+  @override
+  String get connectionSection => 'СОЕДИНЕНИЕ';
+  @override
+  String get antiDpiSettings => 'Настройки Anti-DPI';
+  @override
+  String get mtu => 'MTU';
+  @override
+  String get mtuSubtitle => 'MTU TUN-интерфейса (по умолчанию 1500)';
+  @override
+  String get fragment => 'Фрагментация';
+  @override
+  String get fragmentSubtitle => 'Разбивать TLS ClientHello для обхода DPI';
+  @override
+  String get fragmentLength => 'Длина фрагмента';
+  @override
+  String get fragmentInterval => 'Интервал фрагмента';
+  @override
+  String get pinEnabledApps => 'Закреплять выбранные сверху';
+  @override
+  String get pinEnabledAppsSubtitle =>
+      'Держать выбранные приложения вверху списка';
+  @override
+  String get systemInfoSection => 'О СИСТЕМЕ';
+  @override
+  String get version => 'Версия';
+  @override
+  String get engine => 'Движок';
+  @override
+  String get protocol => 'Протокол';
+
+  @override
+  String get addNodeTitle => 'ДОБАВИТЬ СЕРВЕР';
+  @override
+  String get subBadge => 'ПОДПИСКА';
+  @override
+  String get importAllNodes => 'Импортировать все серверы из подписки';
+  @override
+  String get vlessOrSubDescription =>
+      'vless:// ссылка или http(s):// URL подписки';
+  @override
+  String get subHint => 'http://host:port/sub/<token>';
+  @override
+  String get vlessHint => 'vless://uuid@host:port?security=reality&...';
+  @override
+  String get allNodesGrouped =>
+      'Все VLESS серверы будут сгруппированы по подписке';
+  @override
+  String get clipboardEmpty => 'Буфер обмена пуст';
+  @override
+  String get pasteVlessOrSub => 'Вставьте vless:// или URL подписки';
+  @override
+  String get noServersFound => 'Серверы не найдены. Проверьте URL подписки.';
+  @override
+  String get invalidLink => 'Неверная ссылка. Проверьте формат vless://.';
+  @override
+  String get importSubscription => 'Импортировать подписку';
+  @override
+  String get paste => 'Вставить';
+}

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
+import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 
 void main() {
@@ -60,6 +61,45 @@ void main() {
       final tun = inbounds.firstWhere((i) => i['type'] == 'tun');
 
       expect(tun['auto_route'], isTrue);
+    });
+
+    test('applies custom MTU from connection settings', () {
+      final json = builder.build(
+        testServer,
+        connectionSettings: const ConnectionSettings(mtu: 1300),
+      );
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      final tun = (map['inbounds'] as List).firstWhere((i) => i['type'] == 'tun');
+
+      expect(tun['mtu'], 1300);
+    });
+
+    test('omits tls_fragment when fragment disabled', () {
+      final json = builder.build(testServer);
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      final vless =
+          (map['outbounds'] as List).firstWhere((o) => o['type'] == 'vless');
+
+      expect(vless.containsKey('tls_fragment'), isFalse);
+    });
+
+    test('injects tls_fragment when fragment enabled', () {
+      final json = builder.build(
+        testServer,
+        connectionSettings: const ConnectionSettings(
+          fragmentEnabled: true,
+          fragmentLength: '15-30',
+          fragmentInterval: '5-10',
+        ),
+      );
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      final vless =
+          (map['outbounds'] as List).firstWhere((o) => o['type'] == 'vless');
+      final fragment = vless['tls_fragment'] as Map<String, dynamic>;
+
+      expect(fragment['enabled'], isTrue);
+      expect(fragment['size'], '15-30');
+      expect(fragment['sleep'], '5-10');
     });
   });
 }

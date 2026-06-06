@@ -1,3 +1,4 @@
+import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 
@@ -34,4 +35,16 @@ abstract class ServerRepository {
 
   /// Records a successful subscription refresh timestamp.
   Future<void> saveSubscriptionLastUpdate(DateTime dt);
+
+  /// Returns the saved Anti-DPI / connection settings.
+  Future<ConnectionSettings> getConnectionSettings();
+
+  /// Persists the Anti-DPI / connection settings.
+  Future<void> saveConnectionSettings(ConnectionSettings settings);
+
+  /// Whether enabled apps should be pinned to the top of the split-tunnel list.
+  Future<bool> getPinEnabledApps();
+
+  /// Persists the "pin enabled apps" preference.
+  Future<void> savePinEnabledApps(bool value);
 }

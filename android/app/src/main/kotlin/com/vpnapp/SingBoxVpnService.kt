@@ -196,7 +196,7 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
     override fun openTun(options: TunOptions): Int {
         Log.i(TAG, ">>> openTun() — sing-box is requesting a TUN fd")
 
-        val builder = Builder().setSession("KIFI VPN")
+        val builder = Builder().setSession(getString(R.string.vpn_session_name))
 
         // MTU
         val mtu = options.mtu.takeIf { it > 0 } ?: 9000
@@ -625,10 +625,10 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
-            "KIFI VPN",
+            getString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "VPN tunnel status"
+            description = getString(R.string.notif_channel_desc)
             setShowBadge(false)
         }
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
@@ -674,11 +674,11 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
 
         val contentText = when {
             isConnected                -> buildStatusLine()
-            status == "connecting"     -> "Подключение…"
-            status == "disconnecting"  -> "Отключение…"
-            status.startsWith("error") -> "Ошибка: ${status.removePrefix("error:")}"
-            isDisconnected             -> "Нажмите «Подключить» для восстановления"
-            else                       -> "Нажмите для открытия"
+            status == "connecting"     -> getString(R.string.notif_connecting)
+            status == "disconnecting"  -> getString(R.string.notif_disconnecting)
+            status.startsWith("error") -> getString(R.string.notif_error, status.removePrefix("error:"))
+            isDisconnected             -> getString(R.string.notif_disconnected)
+            else                       -> getString(R.string.notif_idle)
         }
 
         val openPi = packageManager
@@ -692,7 +692,7 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         )
 
         val builder = Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle("KIFI VPN")
+            .setContentTitle(getString(R.string.notif_title))
             .setContentText(contentText)
             .setSmallIcon(R.drawable.ic_notification)
             // Ongoing keeps notification visible and non-dismissible while connected
@@ -704,14 +704,14 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
             isConnected -> builder.addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
-                    "Отключить",
+                    getString(R.string.notif_action_disconnect),
                     togglePi,
                 ).build()
             )
             isDisconnected -> builder.addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(this, android.R.drawable.ic_menu_upload),
-                    "Подключить",
+                    getString(R.string.notif_action_connect),
                     togglePi,
                 ).build()
             )

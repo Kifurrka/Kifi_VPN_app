@@ -3,7 +3,10 @@ import 'dart:developer' as dev;
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
+import 'package:vless_vpn_app/core/platform/clipboard_utils.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
+import 'package:vless_vpn_app/core/utils/server_grouper.dart';
+import 'package:vless_vpn_app/core/utils/server_pinger.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
@@ -25,6 +28,7 @@ class ServerListCubit extends Cubit<ServerListState> {
   final DeleteServer deleteServer;
   final ServerRepository serverRepository;
   final DeepLinkService deepLinkService;
+  final ServerPinger serverPinger;
 
   StreamSubscription<String>? _deepLinkSub;
 
@@ -36,6 +40,7 @@ class ServerListCubit extends Cubit<ServerListState> {
     required this.deleteServer,
     required this.serverRepository,
     required this.deepLinkService,
+    required this.serverPinger,
   }) : super(ServerListInitial()) {
     _deepLinkSub = deepLinkService.linkStream.listen(_handleIncomingLink);
   }
@@ -111,6 +116,56 @@ class ServerListCubit extends Cubit<ServerListState> {
     }
   }
 
+  /// Fully removes a subscription: deletes every server in the group and, if it
+  /// is the saved subscription group, clears the stored subscription URL so it
+  /// no longer auto-refreshes.
+  Future<void> deleteSubscriptionGroup(String groupId) async {
+    final current = state;
+    if (current is! ServerListLoaded) return;
+    try {
+      final toDelete = current.servers
+          .where((s) => (s.sourceGroup.isEmpty ? 'direct' : s.sourceGroup) == groupId)
+          .map((s) => s.id)
+          .toList();
+      for (final id in toDelete) {
+        await deleteServer(id);
+      }
+
+      // Clear the saved subscription URL when removing its group.
+      final url = await serverRepository.getSubscriptionUrl();
+      if (url != null && ServerGrouper.subscriptionGroupKey(url) == groupId) {
+        await serverRepository.saveSubscriptionUrl(null);
+      }
+
+      await loadServers();
+    } catch (e) {
+      emit(ServerListError(e.toString()));
+    }
+  }
+
+  /// Smart clipboard import: tries to import a vless:// link or subscription URL
+  /// straight from the clipboard with no intermediate dialog.
+  ///
+  /// Returns:
+  ///   > 0  number of nodes imported
+  ///     0  a link was recognized but import failed
+  ///    -1  clipboard empty / not a recognizable link (caller should open the
+  ///        manual entry sheet)
+  Future<int> tryImportFromClipboard() async {
+    final text = await readClipboardText();
+    if (text == null || text.trim().isEmpty) return -1;
+    final trimmed = text.trim();
+
+    if (SubscriptionFetcher.isSubscriptionUrl(trimmed)) {
+      return addFromSubscriptionUrl(trimmed);
+    }
+    if (trimmed.startsWith('vless://')) {
+      final server = await addFromLink(trimmed);
+      return server != null ? 1 : 0;
+    }
+    return -1;
+  }
+
   Future<void> restoreServer(Server server) async {
     try {
       await serverRepository.addServer(server);
@@ -124,11 +179,45 @@ class ServerListCubit extends Cubit<ServerListState> {
     await serverRepository.setSelectedServerId(id);
     final current = state;
     if (current is ServerListLoaded) {
-      emit(ServerListLoaded(
-        servers: current.servers,
-        selectedServerId: id,
-      ));
+      emit(current.copyWith(selectedServerId: id));
     }
+  }
+
+  /// Pings every server (TCP connect latency) and updates the state as each
+  /// result arrives, then sorts the list ascending by latency.
+  Future<void> pingAll() async {
+    final current = state;
+    if (current is! ServerListLoaded || current.servers.isEmpty) return;
+    if (current.isPinging) return;
+
+    emit(current.copyWith(isPinging: true, pings: const {}));
+
+    final pings = <String, int?>{};
+    await serverPinger.pingAll(
+      current.servers,
+      onResult: (id, latency) {
+        pings[id] = latency;
+        final s = state;
+        if (s is ServerListLoaded) {
+          emit(s.copyWith(pings: Map<String, int?>.from(pings)));
+        }
+      },
+    );
+
+    final s = state;
+    if (s is! ServerListLoaded) return;
+
+    // Sort ascending by latency; unreachable / unpinged servers sink to the end.
+    final sorted = [...s.servers]..sort((a, b) {
+        final pa = pings[a.id];
+        final pb = pings[b.id];
+        if (pa == null && pb == null) return 0;
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        return pa.compareTo(pb);
+      });
+
+    emit(s.copyWith(servers: sorted, isPinging: false));
   }
 
   @override

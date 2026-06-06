@@ -21,6 +21,26 @@ class AppConstants {
   static const String splitTunnelPackagesKey = 'split_tunnel_packages';
   static const String themeKey = 'theme_mode';
 
+  // Localization
+  static const String languageKey = 'app_language';
+
+  // First-launch flag (notification permission prompt)
+  static const String firstLaunchKey = 'first_launch_done';
+
+  // Split tunnel UI preference: pin enabled apps to the top of the list
+  static const String pinEnabledAppsKey = 'pin_enabled_apps';
+
+  // Anti-DPI / connection settings keys
+  static const String antiDpiMtuKey = 'anti_dpi_mtu';
+  static const String fragmentEnabledKey = 'fragment_enabled';
+  static const String fragmentLengthKey = 'fragment_length';
+  static const String fragmentIntervalKey = 'fragment_interval';
+
+  // Anti-DPI defaults
+  static const int defaultMtu = 1500;
+  static const String defaultFragmentLength = '10-20';
+  static const String defaultFragmentInterval = '10-20';
+
   // Subscription auto-update keys
   static const String subscriptionUrlKey        = 'subscription_url';
   static const String subscriptionLastUpdateKey = 'subscription_last_update';

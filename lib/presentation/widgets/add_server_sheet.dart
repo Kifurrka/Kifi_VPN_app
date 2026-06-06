@@ -1,10 +1,75 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:vless_vpn_app/core/localization/app_strings.dart';
+import 'package:vless_vpn_app/core/platform/clipboard_utils.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
+import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
+import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 
 typedef OnAddLink = Future<int?> Function(String link);
 typedef OnAddSubscription = Future<int?> Function(String url);
+
+/// Smart add flow shared by the Nodes page and the Home empty-state CTA.
+///
+/// First tries to import a vless:// link or subscription URL directly from the
+/// clipboard with no dialog. Only when the clipboard is empty / invalid does it
+/// open the manual entry sheet.
+Future<void> runSmartAddFlow(BuildContext context) async {
+  final cubit = context.read<ServerListCubit>();
+  final messenger = ScaffoldMessenger.of(context);
+  final strings = context.strings;
+
+  final result = await cubit.tryImportFromClipboard();
+  if (!context.mounted) return;
+
+  if (result > 0) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(
+        result == 1 ? strings.nodeAdded : strings.nodesImported(result),
+      ),
+    ));
+    return;
+  }
+
+  // Nothing valid in the clipboard (or a recognized link failed) — open the
+  // manual entry sheet so the user can paste / edit by hand.
+  await _showManualSheet(context, cubit, messenger, strings);
+}
+
+Future<void> _showManualSheet(
+  BuildContext context,
+  ServerListCubit cubit,
+  ScaffoldMessengerState messenger,
+  AppStrings strings,
+) async {
+  final result = await showModalBottomSheet<int>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => BlocProvider.value(
+      value: cubit,
+      child: AddServerSheet(
+        onAddLink: (link) async {
+          final server = await cubit.addFromLink(link);
+          return server != null ? 1 : null;
+        },
+        onAddSubscription: (url) async {
+          final count = await cubit.addFromSubscriptionUrl(url);
+          return count > 0 ? count : null;
+        },
+      ),
+    ),
+  );
+
+  if ((result ?? 0) > 0 && context.mounted) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(
+        result == 1 ? strings.nodeAdded : strings.nodesImported(result!),
+      ),
+    ));
+  }
+}
 
 class AddServerSheet extends StatefulWidget {
   final OnAddLink onAddLink;
@@ -35,17 +100,20 @@ class _AddServerSheetState extends State<AddServerSheet> {
   }
 
   Future<void> _paste() async {
-    final data = await Clipboard.getData('text/plain');
-    if (data?.text != null) {
-      _controller.text = data!.text!.trim();
+    final text = await readClipboardText();
+    if (text != null && text.isNotEmpty) {
+      _controller.text = text;
       setState(() => _error = null);
+    } else {
+      setState(() => _error = context.strings.clipboardEmpty);
     }
   }
 
   Future<void> _submit() async {
+    final strings = context.strings;
     final input = _controller.text.trim();
     if (input.isEmpty) {
-      setState(() => _error = 'Paste vless:// or subscription URL');
+      setState(() => _error = strings.pasteVlessOrSub);
       return;
     }
 
@@ -61,8 +129,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
         if ((count ?? 0) > 0) {
           Navigator.pop(context, count);
         } else {
-          setState(() =>
-              _error = 'No servers found. Check subscription URL.');
+          setState(() => _error = strings.noServersFound);
         }
       } else {
         final count = await widget.onAddLink(input);
@@ -70,7 +137,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
         if ((count ?? 0) > 0) {
           Navigator.pop(context, 1);
         } else {
-          setState(() => _error = 'Invalid link. Check vless:// format.');
+          setState(() => _error = strings.invalidLink);
         }
       }
     } catch (e) {
@@ -83,6 +150,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final strings = context.strings;
     final bottom = MediaQuery.of(context).viewInsets.bottom;
     final isSubUrl = _isSubscriptionUrl;
 
@@ -111,7 +179,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
           Row(
             children: [
               Text(
-                'ADD NODE',
+                strings.addNodeTitle,
                 style: AppTypography.display('', color: colors.textPrimary, size: 20),
               ),
               if (isSubUrl) ...[
@@ -127,7 +195,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
                     ),
                   ),
                   child: Text(
-                    'SUB',
+                    strings.subBadge,
                     style: AppTypography.label('', color: AppColors.accent, size: 10),
                   ),
                 ),
@@ -136,9 +204,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
           ),
           const SizedBox(height: 6),
           Text(
-            isSubUrl
-                ? 'Import all nodes from subscription endpoint'
-                : 'vless:// link or http(s):// subscription URL',
+            isSubUrl ? strings.importAllNodes : strings.vlessOrSubDescription,
             style: AppTypography.mono('', color: colors.textSecondary, size: 12),
           ),
           const SizedBox(height: 16),
@@ -149,15 +215,13 @@ class _AddServerSheetState extends State<AddServerSheet> {
             minLines: 1,
             style: AppTypography.mono('', color: colors.textPrimary, size: 12),
             decoration: InputDecoration(
-              hintText: isSubUrl
-                  ? 'http://host:port/sub/<token>'
-                  : 'vless://uuid@host:port?security=reality&...',
+              hintText: isSubUrl ? strings.subHint : strings.vlessHint,
               errorText: _error,
               suffixIcon: IconButton(
                 onPressed: _paste,
                 icon: const Icon(Icons.content_paste_rounded, size: 20),
                 color: colors.textSecondary,
-                tooltip: 'Paste',
+                tooltip: strings.paste,
               ),
             ),
             onChanged: (_) => setState(() => _error = null),
@@ -172,7 +236,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'All VLESS nodes will be grouped under subscription',
+                      strings.allNodesGrouped,
                       style: AppTypography.mono(
                         '',
                         color: colors.textSecondary,
@@ -197,7 +261,7 @@ class _AddServerSheetState extends State<AddServerSheet> {
                         color: Colors.white,
                       ),
                     )
-                  : Text(isSubUrl ? 'Import Subscription' : 'Add Node'),
+                  : Text(isSubUrl ? strings.importSubscription : strings.addNode),
             ),
           ),
         ],

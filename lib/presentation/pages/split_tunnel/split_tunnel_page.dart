@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:vless_vpn_app/core/di/injection.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
+import 'package:vless_vpn_app/data/datasources/installed_apps_datasource.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
+import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
 
@@ -14,7 +19,6 @@ class SplitTunnelPage extends StatefulWidget {
 }
 
 class _SplitTunnelPageState extends State<SplitTunnelPage> {
-  static const _channel = MethodChannel('com.vpnapp/installed_apps');
   final _searchController = TextEditingController();
 
   @override
@@ -25,27 +29,31 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
 
   Future<void> _loadApps() async {
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>('getInstalledApps');
+      final rules = await sl<InstalledAppsDatasource>().getInstalledApps();
       if (!mounted) return;
-
-      final rules = (raw ?? []).map((e) {
-        final map = Map<String, String>.from(e as Map);
-        return AppRule(
-          packageName: map['packageName'] ?? '',
-          appName: map['appName'] ?? '',
-        );
-      }).where((r) => r.packageName.isNotEmpty).toList();
-
-      if (mounted) {
-        context.read<SplitTunnelCubit>().load(rules);
-      }
+      context.read<SplitTunnelCubit>().load(rules);
     } on PlatformException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load apps: ${e.message}')),
+          SnackBar(content: Text(context.strings.couldNotLoadApps('${e.message}'))),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.strings.couldNotLoadApps('$e'))),
         );
       }
     }
+  }
+
+  Future<void> _autoConfigure() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final strings = context.strings;
+    final count = await context.read<SplitTunnelCubit>().autoConfigureRussianApps();
+    messenger.showSnackBar(
+      SnackBar(content: Text(strings.autoConfigureDone(count))),
+    );
   }
 
   @override
@@ -57,6 +65,8 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final strings = context.strings;
+    final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
     return TechGridBackground(
       showGlow: false,
@@ -64,9 +74,24 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: Text(
-            'SPLIT',
+            strings.splitTitle,
             style: AppTypography.display('', color: colors.textPrimary, size: 22),
           ),
+        ),
+        floatingActionButton: BlocBuilder<SplitTunnelCubit, SplitTunnelState>(
+          builder: (context, state) {
+            if (state is! SplitTunnelLoaded || isDesktop) {
+              return const SizedBox.shrink();
+            }
+            return FloatingActionButton.extended(
+              onPressed: _autoConfigure,
+              icon: const Icon(Icons.auto_fix_high_rounded),
+              label: Text(
+                strings.autoConfigure,
+                style: AppTypography.label('', size: 11),
+              ),
+            );
+          },
         ),
         body: BlocBuilder<SplitTunnelCubit, SplitTunnelState>(
           builder: (context, state) {
@@ -78,12 +103,8 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
                     const CircularProgressIndicator(color: AppColors.primary),
                     const SizedBox(height: 16),
                     Text(
-                      'SCANNING INSTALLED APPS...',
-                      style: AppTypography.label(
-                        '',
-                        color: colors.textSecondary,
-                        size: 10,
-                      ),
+                      strings.loadingLabel(isDesktop),
+                      style: AppTypography.mono('', color: colors.textSecondary),
                     ),
                   ],
                 ),
@@ -99,114 +120,65 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
               );
             }
 
-            if (state is SplitTunnelLoaded) {
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: colors.card,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: colors.border),
-                      ),
-                      child: Row(
-                        children: [
-                          _ModeTab(
-                            label: 'EXCLUDE',
-                            isActive:
-                                state.config.mode == SplitTunnelMode.excludeApps,
-                            onTap: () => context
-                                .read<SplitTunnelCubit>()
-                                .setMode(SplitTunnelMode.excludeApps),
-                          ),
-                          _ModeTab(
-                            label: 'INCLUDE',
-                            isActive:
-                                state.config.mode == SplitTunnelMode.includeApps,
-                            onTap: () => context
-                                .read<SplitTunnelCubit>()
-                                .setMode(SplitTunnelMode.includeApps),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                    child: Text(
-                      state.config.mode == SplitTunnelMode.excludeApps
-                          ? 'VPN for all traffic except selected apps'
-                          : 'VPN only for selected apps',
-                      style: AppTypography.mono(
-                        '',
-                        color: colors.textSecondary,
-                        size: 11,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: context.read<SplitTunnelCubit>().search,
-                      decoration: InputDecoration(
-                        hintText: 'search apps...',
-                        prefixIcon: Icon(Icons.search_rounded,
-                            color: colors.textSecondary),
-                      ),
-                    ),
-                  ),
-                  if (state.config.enabledPackages.isNotEmpty)
-                    Padding(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.accent.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: AppColors.accent.withValues(alpha: 0.3),
-                              ),
-                            ),
-                            child: Text(
-                              '${state.config.enabledPackages.length} SELECTED',
-                              style: AppTypography.label(
-                                '',
-                                color: AppColors.accent,
-                                size: 10,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                      itemCount: state.filteredRules.length,
-                      itemBuilder: (context, index) {
-                        final rule = state.filteredRules[index];
-                        return _AppTile(
-                          rule: rule,
-                          onToggle: () => context
-                              .read<SplitTunnelCubit>()
-                              .toggleApp(rule.packageName),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              );
+            if (state is! SplitTunnelLoaded) {
+              return const SizedBox.shrink();
             }
 
-            return const SizedBox.shrink();
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: context.read<SplitTunnelCubit>().search,
+                    decoration: InputDecoration(
+                      hintText: strings.searchHint(isDesktop),
+                      prefixIcon:
+                          Icon(Icons.search_rounded, color: colors.textSecondary),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _ModeChip(
+                          label: strings.excludeLabel(isDesktop),
+                          selected:
+                              state.config.mode == SplitTunnelMode.excludeApps,
+                          onTap: () => context
+                              .read<SplitTunnelCubit>()
+                              .setMode(SplitTunnelMode.excludeApps),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _ModeChip(
+                          label: strings.includeLabel(isDesktop),
+                          selected:
+                              state.config.mode == SplitTunnelMode.includeApps,
+                          onTap: () => context
+                              .read<SplitTunnelCubit>()
+                              .setMode(SplitTunnelMode.includeApps),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                    itemCount: state.filteredRules.length,
+                    itemBuilder: (context, index) {
+                      final rule = state.filteredRules[index];
+                      return _AppRuleTile(rule: rule);
+                    },
+                  ),
+                ),
+              ],
+            );
           },
         ),
       ),
@@ -214,39 +186,39 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
   }
 }
 
-class _ModeTab extends StatelessWidget {
+class _ModeChip extends StatelessWidget {
   final String label;
-  final bool isActive;
+  final bool selected;
   final VoidCallback onTap;
 
-  const _ModeTab({
+  const _ModeChip({
     required this.label,
-    required this.isActive,
+    required this.selected,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: isActive ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary.withValues(alpha: 0.15) : colors.card,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(
+            color: selected ? AppColors.primary : colors.border,
           ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: AppTypography.label(
-              label,
-              color: isActive ? Colors.white : colors.textSecondary,
-              size: 10,
-            ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: AppTypography.label(
+            '',
+            color: selected ? AppColors.primary : colors.textSecondary,
+            size: 11,
           ),
         ),
       ),
@@ -254,41 +226,25 @@ class _ModeTab extends StatelessWidget {
   }
 }
 
-class _AppTile extends StatelessWidget {
+class _AppRuleTile extends StatelessWidget {
   final AppRule rule;
-  final VoidCallback onToggle;
 
-  const _AppTile({required this.rule, required this.onToggle});
+  const _AppRuleTile({required this.rule});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-
     return Container(
-      margin: const EdgeInsets.only(bottom: 6),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: rule.isEnabled
-            ? AppColors.primary.withValues(alpha: 0.08)
-            : colors.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: rule.isEnabled
-              ? AppColors.primary.withValues(alpha: 0.3)
-              : colors.border,
-        ),
+        color: colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.border),
       ),
-      child: ListTile(
-        dense: true,
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: colors.border.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(Icons.apps_rounded,
-              size: 18, color: colors.textSecondary),
-        ),
+      child: SwitchListTile(
+        value: rule.isEnabled,
+        activeThumbColor: AppColors.primary,
+        secondary: _AppIcon(rule: rule),
         title: Text(
           rule.appName,
           style: AppTypography.heading('', color: colors.textPrimary, size: 14),
@@ -297,10 +253,46 @@ class _AppTile extends StatelessWidget {
           rule.packageName,
           style: AppTypography.mono('', color: colors.textSecondary, size: 10),
         ),
-        trailing: Switch(value: rule.isEnabled, onChanged: (_) => onToggle()),
-        onTap: onToggle,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        onChanged: (_) =>
+            context.read<SplitTunnelCubit>().toggleApp(rule.packageName),
       ),
+    );
+  }
+}
+
+class _AppIcon extends StatelessWidget {
+  final AppRule rule;
+  const _AppIcon({required this.rule});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final icon = rule.iconBytes;
+    if (icon != null && icon.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.memory(
+          icon,
+          width: 36,
+          height: 36,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => _fallback(colors),
+        ),
+      );
+    }
+    return _fallback(colors);
+  }
+
+  Widget _fallback(AppThemeColors colors) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: colors.border.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(Icons.apps_rounded, color: colors.textSecondary, size: 20),
     );
   }
 }

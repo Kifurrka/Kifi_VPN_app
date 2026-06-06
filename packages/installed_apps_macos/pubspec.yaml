@@ -1,0 +1,19 @@
+name: installed_apps_macos
+description: Enumerates installed macOS applications for split tunneling.
+version: 0.0.1
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  plugin_platform_interface: ^2.1.8
+
+flutter:
+  plugin:
+    platforms:
+      macos:
+        pluginClass: InstalledAppsMacosPlugin

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
+import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 
 class AppShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
@@ -27,6 +28,7 @@ class AppShell extends StatelessWidget {
     final location = GoRouterState.of(context).uri.toString();
     final currentIndex = _indexFromLocation(location);
     final colors = context.colors;
+    final strings = context.strings;
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -50,26 +52,26 @@ class AppShell extends StatelessWidget {
             onDestinationSelected: (index) => _onTap(context, index),
             backgroundColor: Colors.transparent,
             elevation: 0,
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.power_settings_new_rounded),
-                selectedIcon: Icon(Icons.power_settings_new_rounded),
-                label: 'HOME',
+                icon: const Icon(Icons.power_settings_new_rounded),
+                selectedIcon: const Icon(Icons.power_settings_new_rounded),
+                label: strings.navHome,
               ),
               NavigationDestination(
-                icon: Icon(Icons.dns_rounded),
-                selectedIcon: Icon(Icons.dns_rounded),
-                label: 'NODES',
+                icon: const Icon(Icons.dns_rounded),
+                selectedIcon: const Icon(Icons.dns_rounded),
+                label: strings.navNodes,
               ),
               NavigationDestination(
-                icon: Icon(Icons.call_split_rounded),
-                selectedIcon: Icon(Icons.call_split_rounded),
-                label: 'SPLIT',
+                icon: const Icon(Icons.call_split_rounded),
+                selectedIcon: const Icon(Icons.call_split_rounded),
+                label: strings.navSplit,
               ),
               NavigationDestination(
-                icon: Icon(Icons.tune_rounded),
-                selectedIcon: Icon(Icons.tune_rounded),
-                label: 'CONFIG',
+                icon: const Icon(Icons.tune_rounded),
+                selectedIcon: const Icon(Icons.tune_rounded),
+                label: strings.navConfig,
               ),
             ],
           ),

@@ -48,6 +48,10 @@ android/libs/*
 
 # External native deps (build separately per README)
 hiddify-core/
+native/windows/bin/*
+!native/windows/bin/.gitkeep
+native/macos/bin/*
+!native/macos/bin/.gitkeep
 
 # Misc
 *.log

@@ -1,20 +1,31 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:tray_manager/tray_manager.dart';
 import 'package:vless_vpn_app/app.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
+import 'package:vless_vpn_app/core/platform/desktop_shell.dart';
+import 'package:vless_vpn_app/core/platform/platform_utils.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/core/utils/vless_parser.dart';
+import 'package:window_manager/window_manager.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  if (!isDesktopUi) {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+  }
 
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -22,19 +33,51 @@ Future<void> main() async {
     systemNavigationBarColor: Colors.transparent,
   ));
 
+  if (isDesktopVpn) {
+    await initDesktopShell();
+  }
+
   await initDependencies();
+
+  if (isDesktopVpn) {
+    // Register listeners BEFORE runApp so tray clicks work immediately.
+    windowManager.addListener(DesktopWindowListener());
+    trayManager.addListener(DesktopTrayController.instance);
+  }
 
   _initDeepLinks();
 
   runApp(const App());
+
+  if (isDesktopVpn) {
+    // Start tray + core init AFTER runApp so the UI renders before any
+    // admin-password dialog appears.
+    unawaited(DesktopTrayController.instance.start());
+  } else {
+    // Android 13+: prompt for notification permission on the very first launch.
+    unawaited(_maybeRequestNotificationPermission());
+  }
 }
 
-/// Handles all incoming deep links and pushes them to [DeepLinkService].
-///
-/// Supported deep link formats:
-///   vpnapp://add?link=vless%3A%2F%2F...        → single VLESS server
-///   vpnapp://add?link=http%3A%2F%2Fhost%2Fsub  → Marzban subscription URL
-///   vless://uuid@host:port?...                  → direct VLESS link
+/// Requests the POST_NOTIFICATIONS permission once, on the first app launch
+/// (Android 13+). The foreground VPN notification needs it to be visible.
+Future<void> _maybeRequestNotificationPermission() async {
+  try {
+    if (!Platform.isAndroid) return;
+    final box = Hive.box<dynamic>(AppConstants.settingsBoxName);
+    final alreadyDone = box.get(AppConstants.firstLaunchKey) as bool? ?? false;
+    if (alreadyDone) return;
+
+    final status = await Permission.notification.status;
+    if (!status.isGranted) {
+      await Permission.notification.request();
+    }
+    await box.put(AppConstants.firstLaunchKey, true);
+  } catch (_) {
+    // Non-fatal — the app works without the prompt.
+  }
+}
+
 void _initDeepLinks() {
   final appLinks = AppLinks();
   final parser = sl<VlessParser>();
@@ -43,23 +86,7 @@ void _initDeepLinks() {
   void handle(Uri? uri) {
     if (uri == null) return;
 
-    String? linkToPush;
-
-    if (uri.scheme == AppConstants.deepLinkScheme &&
-        uri.host == AppConstants.deepLinkHost) {
-      // vpnapp://add?link=<encoded>
-      // The link param can be a vless:// link OR an http(s):// subscription URL
-      final raw = parser.extractVlessFromDeepLink(uri);
-      if (raw != null && raw.isNotEmpty) {
-        linkToPush = raw; // DeepLinkService subscriber routes by scheme
-      }
-    } else if (uri.scheme == 'vless') {
-      linkToPush = uri.toString();
-    } else if (SubscriptionFetcher.isSubscriptionUrl(uri.toString())) {
-      // Direct http(s):// link opened in the app
-      linkToPush = uri.toString();
-    }
-
+    final linkToPush = _extractIncomingLink(uri, parser);
     if (linkToPush != null) {
       deepLinkService.push(linkToPush);
     }
@@ -67,4 +94,20 @@ void _initDeepLinks() {
 
   appLinks.getInitialAppLink().then(handle);
   appLinks.uriLinkStream.listen(handle);
+}
+
+String? _extractIncomingLink(Uri uri, VlessParser parser) {
+  if (uri.scheme == AppConstants.deepLinkScheme &&
+      uri.host == AppConstants.deepLinkHost) {
+    final raw = parser.extractVlessFromDeepLink(uri);
+    if (raw != null && raw.isNotEmpty) {
+      return raw;
+    }
+  } else if (uri.scheme == 'vless') {
+    return uri.toString();
+  } else if (SubscriptionFetcher.isSubscriptionUrl(uri.toString())) {
+    return uri.toString();
+  }
+
+  return null;
 }

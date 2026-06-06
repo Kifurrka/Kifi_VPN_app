@@ -1,0 +1,58 @@
+# ==============================================================================
+# УЛЬТИМАТИВНЫЙ ФИЛЬТР ДЛЯ FLUTTER (МАКСИМАЛЬНАЯ РАЗГРУЗКА CURSOR)
+# ==============================================================================
+
+# 1. Самое тяжелое: Временные файлы компиляции и кэш Dart/Flutter
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# 2. Тяжелейший нативный мусор (Android)
+android/.gradle/
+android/app/build/
+android/captures/
+*.apk
+*.aar
+*.jks
+*.keystore
+
+# 3. Тяжелейший нативный мусор (iOS / macOS)
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+macos/Pods/
+macos/.symlinks/
+*.xcworkspace
+*.xcuserdatad
+*.xcuserstate
+DerivedData/
+
+# 4. Веб-сборка (если используете Flutter Web)
+build/web/
+.node_modules/
+node_modules/
+package-lock.json
+
+# 5. Кэш кодогенерации (Freezed, Injectable, Isar, Hive и т.д.)
+# Если Агент генерирует файлы .g.dart, ему не нужно индексировать их результаты
+*.g.dart
+*.freezed.dart
+*.generated.dart
+
+# 6. Внутренние тяжелые логи и кэш самого редактора Cursor / VS Code
+.cursor/
+.vscode/
+*.log
+*.history
+.DS_Store
+
+# 7. Архивы и временные файлы операционной системы
+*.zip
+*.tar.gz
+*.rar
+*.dmg
