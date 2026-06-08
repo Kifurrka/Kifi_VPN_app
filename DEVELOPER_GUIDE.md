@@ -1,0 +1,914 @@
+# KIFI VPN — Developer Guide
+
+> **Карта сокровищ** для разработчиков. Этот документ дополняет [README.md](README.md) (setup и сборка) и даёт scannable-обзор структуры кода, точек хардкода и способов изменения UI.
+
+---
+
+## Быстрый старт
+
+| Шаг | Файл | Что происходит |
+|-----|------|----------------|
+| 1 | [`lib/main.dart`](lib/main.dart) | `Hive.initFlutter()` → `initDependencies()` → permissions, deep links |
+| 2 | [`lib/core/di/injection.dart`](lib/core/di/injection.dart) | GetIt: repos, use cases, BLoCs/Cubits |
+| 3 | [`lib/core/router/app_router.dart`](lib/core/router/app_router.dart) | `go_router` → shell с `VpnConnectionBloc`, `ServerListCubit`, `SplitTunnelCubit` |
+
+---
+
+## Оглавление
+
+1. [📂 Интерактивная карта каталогов](#-интерактивная-карта-каталогов-project-tree)
+2. [📝 Локализация, тексты и строки](#-локализация-тексты-и-строки-ui-strings--localization)
+3. [🎨 Ресурсы, иконки и брендинг](#-ресурсы-иконки-и-брендинг-assets--icons)
+4. [⚙️ Управление настройками и кэшем](#️-управление-настройками-и-кэшем-app-settings--storage)
+5. [🔌 Сетевое ядро: протоколы, парсеры и хардкод](#-сетевое-ядро-протоколы-парсеры-и-хардкод-protocols--routing-core)
+6. [🤖 Нативная обвязка и Unix-сокет](#-нативная-обвязка-и-unix-сокет-platform-channels)
+
+---
+
+## 📂 Интерактивная карта каталогов (Project Tree)
+
+### Слои Clean Architecture
+
+```mermaid
+flowchart LR
+  subgraph presentation [Presentation]
+    pages[pages/]
+    blocs[blocs/]
+    widgets[widgets/]
+  end
+  subgraph domain [Domain]
+    entities[entities/]
+    usecases[usecases/]
+    reposAbs[repositories/]
+  end
+  subgraph data [Data]
+    models[models/]
+    datasources[datasources/]
+    reposImpl[repositories/]
+  end
+  subgraph core [Core]
+    utils[utils/parsers]
+    di[di/injection.dart]
+    hiddify[hiddify/FFI gRPC]
+  end
+  presentation --> domain --> data --> core
+```
+
+### Entry flow
+
+```
+main.dart
+  └─ initDependencies()          # Hive boxes, GetIt
+  └─ App                         # MaterialApp.router, LocaleCubit, theme
+       └─ app_router.dart        # go_router + shell BLoC providers
+            └─ AppShell           # bottom/side nav
+                 ├─ HomePage      # connect UI
+                 ├─ ServersPage  # server list
+                 ├─ SplitTunnelPage
+                 └─ SettingsPage
+```
+
+> **Note:** Папки `ios/` нет — поддерживаются **Android**, **Windows**, **macOS**.
+
+### Дерево проекта (ключевые файлы)
+
+```
+vless_vpn_app/
+├── lib/                              # Dart-приложение (Clean Architecture)
+│   ├── main.dart                     # Entry point
+│   ├── app.dart                      # MaterialApp, theme, locale, splash
+│   │
+│   ├── core/                         # ── CORE LAYER ──
+│   │   ├── constants/
+│   │   │   ├── app_constants.dart    # Hive keys, TUN/DNS ports, channel names
+│   │   │   └── route_constants.dart  # go_router path constants
+│   │   ├── di/
+│   │   │   └── injection.dart        # GetIt wiring
+│   │   ├── errors/
+│   │   │   ├── exceptions.dart       # Data-layer exceptions
+│   │   │   └── failures.dart         # Domain-layer failures
+│   │   ├── localization/
+│   │   │   └── app_strings.dart      # EN/RU UI strings (AppStrings)
+│   │   ├── router/
+│   │   │   └── app_router.dart       # Routes + shell BLoC providers
+│   │   ├── theme/
+│   │   │   └── app_theme.dart        # Light/dark Material themes
+│   │   ├── platform/
+│   │   │   ├── platform_utils.dart   # isDesktopVpn, platform detection
+│   │   │   ├── desktop_shell.dart    # Window/tray (desktop)
+│   │   │   └── clipboard_utils.dart
+│   │   ├── utils/                    # ★ VPN parsing & config ★
+│   │   │   ├── vless_parser.dart
+│   │   │   ├── vmess_parser.dart
+│   │   │   ├── subscription_fetcher.dart
+│   │   │   ├── singbox_config_builder.dart
+│   │   │   ├── server_deduplicator.dart
+│   │   │   ├── server_latency_tester.dart
+│   │   │   ├── server_pinger.dart
+│   │   │   ├── server_grouper.dart
+│   │   │   ├── ru_app_filter.dart
+│   │   │   └── deep_link_service.dart
+│   │   └── hiddify/                  # Desktop FFI + gRPC to libcore
+│   │       ├── hiddify_core_service.dart
+│   │       ├── core_directories.dart
+│   │       └── core_interface/
+│   │
+│   ├── domain/                       # ── DOMAIN LAYER ──
+│   │   ├── entities/
+│   │   │   ├── server.dart           # VLESS/VMess server model
+│   │   │   ├── vpn_status.dart
+│   │   │   ├── connection_settings.dart
+│   │   │   ├── dev_settings.dart
+│   │   │   ├── split_tunnel_rule.dart
+│   │   │   └── ping_target.dart
+│   │   ├── repositories/           # Abstract contracts
+│   │   │   ├── server_repository.dart
+│   │   │   ├── vpn_repository.dart
+│   │   │   └── ephemeral_proxy_repository.dart
+│   │   └── usecases/                 # 16 use cases (connect, servers, settings…)
+│   │
+│   ├── data/                         # ── DATA LAYER ──
+│   │   ├── models/
+│   │   │   └── server_model.dart     # Hive-serializable (@HiveType typeId: 0)
+│   │   ├── datasources/
+│   │   │   ├── server_local_datasource.dart      # Hive CRUD + settings
+│   │   │   ├── singbox_platform_datasource.dart  # Android MethodChannel
+│   │   │   ├── singbox_platform_datasource_desktop.dart
+│   │   │   └── installed_apps_datasource.dart
+│   │   └── repositories/
+│   │       ├── server_repository_impl.dart
+│   │       ├── vpn_repository_impl.dart
+│   │       └── ephemeral_proxy_repository_impl.dart
+│   │
+│   └── presentation/                 # ── PRESENTATION LAYER ──
+│       ├── blocs/
+│       │   ├── vpn_connection/       # Connect/disconnect/reload
+│       │   ├── server_list/          # Servers, latency, subscriptions
+│       │   ├── split_tunnel/
+│       │   └── locale/               # EN/RU toggle
+│       ├── pages/
+│       │   ├── home/home_page.dart
+│       │   ├── servers/servers_page.dart
+│       │   ├── split_tunnel/split_tunnel_page.dart
+│       │   ├── settings/settings_page.dart
+│       │   ├── settings/dev_settings_page.dart
+│       │   └── logs/logs_page.dart
+│       └── widgets/
+│           ├── app_shell.dart
+│           ├── connection_button.dart
+│           ├── server_tile.dart
+│           ├── latency_badge.dart
+│           ├── traffic_display.dart
+│           ├── add_server_sheet.dart
+│           └── splash_overlay.dart
+│
+├── android/                          # ── ANDROID NATIVE ──
+│   ├── app/src/main/kotlin/com/vpnapp/
+│   │   ├── MainActivity.kt           # Registers SingBoxPlugin
+│   │   ├── SingBoxPlugin.kt          # Flutter ↔ native bridge
+│   │   ├── SingBoxVpnService.kt      # VpnService + libbox TUN
+│   │   ├── SingBoxEphemeralProxy.kt  # Ephemeral proxy (urltest)
+│   │   └── InstalledAppsChannel.kt   # Split-tunnel app list
+│   ├── app/src/main/res/             # Launcher icons, notification icons, strings
+│   └── libs/                         # libcore.aar (Hiddify, not committed)
+│
+├── macos/                            # macOS runner + HiddifyCoreHelper (gRPC :17078)
+├── windows/                          # Windows runner + app_icon.ico
+├── assets/
+│   ├── icons/                        # Placeholder (.gitkeep)
+│   └── images/                       # app_icon.png, notification_icon.png
+├── packages/                         # Local Flutter plugins
+│   ├── installed_apps_windows/
+│   ├── installed_apps_macos/
+│   └── macos_desktop/
+├── hiddify-core/                     # Git submodule — Go sing-box source
+├── native/                           # Prebuilt desktop binary placeholders
+├── scripts/                          # Build/prep scripts
+└── test/                             # 8 test files (parsers, config, cubit)
+```
+
+### Таблица зон ответственности
+
+| Папка | Слой CA | Назначение |
+|-------|---------|------------|
+| [`lib/presentation/`](lib/presentation/) | Presentation | UI: pages, widgets, BLoC/Cubit state |
+| [`lib/domain/`](lib/domain/) | Domain | Бизнес-логика: entities, use cases, repo contracts |
+| [`lib/data/`](lib/data/) | Data | Hive persistence, platform channels, repo impls |
+| [`lib/core/`](lib/core/) | Core/Infra | DI, router, theme, parsers, sing-box config, Hiddify FFI |
+| [`android/.../kotlin/com/vpnapp/`](android/app/src/main/kotlin/com/vpnapp/) | Native | Android VpnService, libbox, platform channels |
+| [`macos/`](macos/), [`windows/`](windows/) | Native | Desktop TUN via Hiddify libcore |
+| [`hiddify-core/`](hiddify-core/) | Native (submodule) | Go sing-box / Hiddify core source |
+| [`packages/`](packages/) | Plugins | Installed apps enumeration, macOS desktop utils |
+| [`test/`](test/) | Tests | Parsers, config builder, deduplicator, cubit |
+
+---
+
+## 📝 Локализация, тексты и строки (UI Strings & Localization)
+
+> **Note:** Flutter gen-l10n / `.arb` файлы **не используются**. Все UI-строки — кастомная система `AppStrings`.
+
+### Файлы локализации
+
+| Файл | Роль |
+|------|------|
+| [`lib/core/localization/app_strings.dart`](lib/core/localization/app_strings.dart) | `AppStrings` (abstract) + `AppStringsEn` / `AppStringsRu` |
+| [`lib/presentation/blocs/locale/locale_cubit.dart`](lib/presentation/blocs/locale/locale_cubit.dart) | Язык, Hive persistence, extension `context.strings` |
+| [`lib/app.dart`](lib/app.dart) | `LocaleCubit`, `supportedLocales`, rebuild по `ValueKey(language)` |
+| [`android/app/src/main/res/values/strings.xml`](android/app/src/main/res/values/strings.xml) | Android notification strings (EN) |
+| [`android/app/src/main/res/values-ru/strings.xml`](android/app/src/main/res/values-ru/strings.xml) | Android notification strings (RU) |
+
+`flutter_localizations` + `intl` используются только для Material/system виджетов, **не** для app copy.
+
+### Как добавить новую строку
+
+**Шаг 1** — объявить getter в abstract `AppStrings`:
+
+```dart
+// lib/core/localization/app_strings.dart
+abstract class AppStrings {
+  // ...
+  String get myNewLabel;
+
+  // Параметризованная строка:
+  String itemsCount(int count);
+}
+```
+
+**Шаг 2** — реализовать в обоих классах:
+
+```dart
+// AppStringsEn
+@override
+String get myNewLabel => 'My label';
+
+@override
+String itemsCount(int count) => '$count item${count == 1 ? '' : 's'}';
+
+// AppStringsRu
+@override
+String get myNewLabel => 'Моя метка';
+
+@override
+String itemsCount(int count) {
+  final mod10 = count % 10;
+  final mod100 = count % 100;
+  if (mod10 == 1 && mod100 != 11) return '$count элемент';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+    return '$count элемента';
+  }
+  return '$count элементов';
+}
+```
+
+**Шаг 3** — использовать в виджете:
+
+```dart
+@override
+Widget build(BuildContext context) {
+  final strings = context.strings;
+  return Text(strings.myNewLabel);
+}
+```
+
+Extension определён в `locale_cubit.dart`:
+
+```dart
+extension LocaleContextX on BuildContext {
+  AppStrings get strings =>
+      AppStrings.of(read<LocaleCubit>().state);
+}
+```
+
+### Страницы, использующие `context.strings`
+
+| Файл |
+|------|
+| [`lib/presentation/widgets/app_shell.dart`](lib/presentation/widgets/app_shell.dart) |
+| [`lib/presentation/pages/home/home_page.dart`](lib/presentation/pages/home/home_page.dart) |
+| [`lib/presentation/pages/servers/servers_page.dart`](lib/presentation/pages/servers/servers_page.dart) |
+| [`lib/presentation/pages/split_tunnel/split_tunnel_page.dart`](lib/presentation/pages/split_tunnel/split_tunnel_page.dart) |
+| [`lib/presentation/pages/settings/settings_page.dart`](lib/presentation/pages/settings/settings_page.dart) |
+| [`lib/presentation/pages/settings/dev_settings_page.dart`](lib/presentation/pages/settings/dev_settings_page.dart) |
+| [`lib/presentation/pages/logs/logs_page.dart`](lib/presentation/pages/logs/logs_page.dart) |
+| [`lib/presentation/widgets/add_server_sheet.dart`](lib/presentation/widgets/add_server_sheet.dart) |
+
+> **Note:** Тексты Android-уведомлений (VPN foreground service) редактируются отдельно в `values/strings.xml` и `values-ru/strings.xml`.
+
+---
+
+## 🎨 Ресурсы, иконки и брендинг (Assets & Icons)
+
+### Flutter assets
+
+| Путь | Содержимое |
+|------|------------|
+| [`assets/icons/`](assets/icons/) | Placeholder (`.gitkeep`) — сюда класть новые иконки |
+| [`assets/images/app_icon.png`](assets/images/app_icon.png) | Логотип (home header, splash, launcher source) |
+| [`assets/images/notification_icon.png`](assets/images/notification_icon.png) | Исходник для Android status-bar icon |
+
+### Регистрация в pubspec.yaml
+
+```yaml
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
+    - assets/images/
+```
+
+Оба пути — **директории** (все файлы внутри включаются в bundle автоматически).
+
+### Platform branding (не в pubspec assets)
+
+| Платформа | Путь |
+|-----------|------|
+| Android launcher | `android/app/src/main/res/mipmap-*/ic_launcher.png` |
+| Android adaptive icon | `android/app/src/main/res/drawable*/ic_launcher_foreground.png` |
+| Android notification | `android/app/src/main/res/drawable*/ic_notification.png` |
+| macOS | `macos/Runner/Assets.xcassets/AppIcon.appiconset/` |
+| Windows | `windows/runner/resources/app_icon.ico` |
+
+### Launcher icons config
+
+[`flutter_launcher_icons.yaml`](flutter_launcher_icons.yaml):
+
+```yaml
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/images/app_icon.png"
+  adaptive_icon_background: "#FFF8F0"
+  adaptive_icon_foreground: "assets/images/app_icon.png"
+```
+
+Генерация notification icon: [`scripts/gen_notification_icon.sh`](scripts/gen_notification_icon.sh).
+
+### Splash screen
+
+Native splash **не используется**. Splash — Flutter overlay:
+
+- [`lib/presentation/widgets/splash_overlay.dart`](lib/presentation/widgets/splash_overlay.dart) — анимированный overlay с `assets/images/app_icon.png`
+- `android/.../values/styles.xml` — чёрный прозрачный launch theme для мгновенного показа Flutter UI
+
+### Иконки в UI
+
+> **Note:** Класса `AppIcons` нет. FontAwesome, Lucide и custom icon fonts **не используются**.
+
+| Подход | Где | Пример |
+|--------|-----|--------|
+| Material Icons inline | Все widgets | `Icon(Icons.power_settings_new_rounded)` |
+| Enum-маппинг | [`ping_target.dart`](lib/domain/entities/ping_target.dart) | `PingTarget.telegram.icon` → `Icons.send_rounded` |
+| Raster asset | home, splash, tray | `Image.asset('assets/images/app_icon.png')` |
+
+**Единственный enum-маппинг иконок** — `PingTarget`:
+
+```dart
+enum PingTarget {
+  telegram(
+    testUrl: 'https://api.telegram.org',
+    shortLabel: 'TG',
+    icon: Icons.send_rounded,
+  ),
+  google(
+    testUrl: 'https://www.gstatic.com/generate_204',
+    shortLabel: 'G',
+    icon: Icons.language_rounded,
+  );
+  final IconData icon;
+}
+```
+
+### Как заменить иконку
+
+**Material icon (текущий паттерн):**
+
+```dart
+Icon(Icons.star_rounded, color: Theme.of(context).colorScheme.primary, size: 18)
+```
+
+**Новый raster asset:**
+
+1. Положить файл в `assets/icons/my_icon.png`
+2. Использовать: `Image.asset('assets/icons/my_icon.png', width: 24, height: 24)`
+
+**Enum-based map (как PingTarget):**
+
+```dart
+enum MyFeature {
+  foo(icon: Icons.star_rounded),
+  bar(icon: Icons.settings_rounded);
+  const MyFeature({required this.icon});
+  final IconData icon;
+}
+```
+
+---
+
+## ⚙️ Управление настройками и кэшем (App Settings & Storage)
+
+### Библиотека хранения
+
+| Библиотека | Используется? | Назначение |
+|------------|---------------|------------|
+| **Hive** (`hive_flutter`) | ✅ Да | Серверы + все пользовательские настройки |
+| SharedPreferences | ❌ Нет | — |
+| Flutter Secure Storage | ❌ Нет | — |
+| path_provider | ✅ Desktop only | Директории Hiddify core (не settings) |
+
+### Инициализация Hive
+
+[`lib/core/di/injection.dart`](lib/core/di/injection.dart) — вызывается из [`lib/main.dart`](lib/main.dart):
+
+```dart
+Future<void> initDependencies() async {
+  await Hive.initFlutter();
+  Hive.registerAdapter(ServerModelAdapter());
+  await Hive.openBox<ServerModel>(AppConstants.serversBoxName);
+  await Hive.openBox<dynamic>(AppConstants.settingsBoxName);
+  // ... GetIt registrations
+}
+```
+
+### Hive boxes
+
+| Box | Constant | Тип | Содержимое |
+|-----|----------|-----|------------|
+| `servers_box` | `AppConstants.serversBoxName` | `Box<ServerModel>` | VPN-серверы (key = server `id`) |
+| `settings_box` | `AppConstants.settingsBoxName` | `Box<dynamic>` | Все настройки (untyped key-value) |
+
+> **Note:** `split_tunnel_box` объявлен в constants, но **не открывается** — split-tunnel данные хранятся в `settings_box`.
+
+### Ключи settings_box
+
+Определены в [`lib/core/constants/app_constants.dart`](lib/core/constants/app_constants.dart):
+
+| Constant | Hive key | Тип | Default | Назначение |
+|----------|----------|-----|---------|------------|
+| `selectedServerIdKey` | `selected_server_id` | String? | — | Последний выбранный сервер |
+| `devSettingsPingTargetKey` | `dev_ping_target` | String | `telegram` | Цель urltest (TG / Google) |
+| `devSettingsCustomPingUrlKey` | `dev_custom_ping_url` | String? | — | Кастомный URL для ping |
+| `devSettingsUrlTestTimeoutKey` | `dev_urltest_timeout_sec` | int | 15 | Таймаут urltest (5–30s) |
+| `devSettingsAutoPingOnStartupKey` | `auto_ping_on_startup` | bool | `true` | Auto-ping при старте |
+| `devSettingsUnlockedKey` | `dev_settings_unlocked` | bool | — | Разблокировка dev screen |
+| `splitTunnelModeKey` | `split_tunnel_mode` | String | — | `include` / `exclude` |
+| `splitTunnelPackagesKey` | `split_tunnel_packages` | JSON String | — | Список app rules |
+| `languageKey` | `app_language` | String | `en` | UI language |
+| `firstLaunchKey` | `first_launch_done` | bool | — | Android notification prompt |
+| `pinEnabledAppsKey` | `pin_enabled_apps` | bool | — | Pin enabled apps в split tunnel UI |
+| `antiDpiMtuKey` | `anti_dpi_mtu` | int | 1500 | MTU |
+| `fragmentEnabledKey` | `fragment_enabled` | bool | — | TLS fragment (Anti-DPI) |
+| `subscriptionUrlKey` | `subscription_url` | String | — | URL подписки |
+| `subscriptionLastUpdateKey` | `subscription_last_update` | int (epoch ms) | — | Время последнего refresh |
+| `subscriptionRefreshIntervalKey` | `subscription_refresh_interval_min` | int | 60 | Интервал auto-refresh |
+| `themeKey` | `theme_mode` | — | — | **Не используется** (hardcoded `ThemeMode.system`) |
+
+### Модели настроек (Domain)
+
+| Модель | Файл | Поля |
+|--------|------|------|
+| `DevSettings` | [`lib/domain/entities/dev_settings.dart`](lib/domain/entities/dev_settings.dart) | `pingTarget`, `customPingUrl`, `urlTestTimeoutSec`, `autoPingOnStartup` |
+| `ConnectionSettings` | [`lib/domain/entities/connection_settings.dart`](lib/domain/entities/connection_settings.dart) | `mtu`, `fragmentEnabled` |
+| `SplitTunnelConfig` | [`lib/domain/entities/split_tunnel_rule.dart`](lib/domain/entities/split_tunnel_rule.dart) | `mode`, `rules` |
+| `Server` / `ServerModel` | [`server.dart`](lib/domain/entities/server.dart), [`server_model.dart`](lib/data/models/server_model.dart) | Полная VPN node config |
+
+### Data layer
+
+Отдельного `SettingsRepository` **нет**. Все настройки — через:
+
+```
+ServerLocalDatasourceImpl  →  ServerRepositoryImpl  →  Use Cases  →  UI
+```
+
+Файлы:
+- [`lib/data/datasources/server_local_datasource.dart`](lib/data/datasources/server_local_datasource.dart)
+- [`lib/data/repositories/server_repository_impl.dart`](lib/data/repositories/server_repository_impl.dart)
+- [`lib/domain/repositories/server_repository.dart`](lib/domain/repositories/server_repository.dart)
+
+### Reactive UI (Cubit/Bloc)
+
+| Компонент | Файл | Что управляет |
+|-----------|------|---------------|
+| `ServerListCubit` | [`server_list_cubit.dart`](lib/presentation/blocs/server_list/server_list_cubit.dart) | Список серверов, latency maps, auto-ping, selected server |
+| `SplitTunnelCubit` | [`split_tunnel_cubit.dart`](lib/presentation/blocs/split_tunnel/split_tunnel_cubit.dart) | Split tunnel mode/rules, pin-enabled-apps |
+| `LocaleCubit` | [`locale_cubit.dart`](lib/presentation/blocs/locale/locale_cubit.dart) | Язык (Hive `app_language`) |
+| `VpnConnectionBloc` | [`vpn_connection_bloc.dart`](lib/presentation/blocs/vpn_connection/vpn_connection_bloc.dart) | VPN runtime state — **не персистится** |
+| `SettingsPage` | [`settings_page.dart`](lib/presentation/pages/settings/settings_page.dart) | StatefulWidget: dev settings, sync с `ServerListCubit` |
+
+**Provider wiring** — [`app_router.dart`](lib/core/router/app_router.dart):
+
+```dart
+MultiBlocProvider(
+  providers: [
+    BlocProvider(create: (_) => sl<VpnConnectionBloc>()),
+    BlocProvider(create: (_) => sl<ServerListCubit>()..loadServers()),
+    BlocProvider(create: (_) => sl<SplitTunnelCubit>()),
+  ],
+  // ...
+)
+```
+
+`LocaleCubit` — на уровне [`App`](lib/app.dart).
+
+### Data flow (settings persistence)
+
+```mermaid
+flowchart TB
+  subgraph init [Startup]
+    main["main.dart"] --> di["injection.dart"]
+    di --> hiveInit["Hive.initFlutter()"]
+    hiveInit --> serversBox["servers_box"]
+    hiveInit --> settingsBox["settings_box"]
+  end
+
+  subgraph data [Data Layer]
+    settingsBox --> ds["ServerLocalDatasourceImpl"]
+    serversBox --> ds
+    ds --> repo["ServerRepositoryImpl"]
+  end
+
+  subgraph ui [Reactive UI]
+    repo --> slc["ServerListCubit"]
+    repo --> stc["SplitTunnelCubit"]
+    settingsBox --> lc["LocaleCubit"]
+    platform["Platform VPN stream"] --> vcb["VpnConnectionBloc"]
+    repo --> vcb
+    settingsPage["SettingsPage"] --> repo
+  end
+```
+
+### Что персистится vs runtime
+
+| Настройка | Персистится? | Где |
+|-----------|--------------|-----|
+| Выбранный сервер | ✅ | `selected_server_id` в Hive; также при connect в `VpnConnectionBloc` |
+| Ping target / auto-ping | ✅ | `DevSettings` → `settings_box` |
+| VPN connection state | ❌ | Runtime: platform channel → `VpnConnectionBloc` |
+| Split tunnel rules | ✅ | `settings_box` |
+| Язык | ✅ | `app_language` (читается `LocaleCubit` напрямую из Hive) |
+
+> **Note:** `ConnectionSettings` (MTU, fragment) сохраняются в Hive, но **не зарегистрированы в DI** и не имеют UI.
+
+---
+
+## 🔌 Сетевое ядро: протоколы, парсеры и хардкод (Protocols & Routing Core)
+
+> **⚠️ Критичный раздел.** Здесь сосредоточена вся логика VPN-туннелей, парсинга ссылок и генерации sing-box JSON.
+
+### 5.1 Парсинг ссылок
+
+#### VLESS — [`lib/core/utils/vless_parser.dart`](lib/core/utils/vless_parser.dart)
+
+Формат: `vless://uuid@host:port?params#name`
+
+| Источник | Параметр | → Server field |
+|----------|----------|----------------|
+| Authority | `uuid@host:port` | `uuid`, `address`, `port` |
+| Query | `security` | `security` |
+| Query | `type` | `network` |
+| Query | `sid` | `shortId` |
+| Query | `flow` | `flow` |
+| Query | `pbk` | `publicKey` |
+| Query | `fp` | `fingerprint` (default: **`chrome`**) |
+| Query | `sni` | `serverName` (default: **host**) |
+| Query | `spx` | `spiderX` |
+| Query | `serviceName` / `service_name` | `serviceName` |
+| Fragment `#...` | — | `name` |
+
+Defaults:
+- `network` = `tcp` если `type` пуст
+- `flow` очищается для `grpc` и `reality`
+
+Deep link: `vpnapp://add?link=...` → `extractVlessFromDeepLink()`.
+
+#### VMess — [`lib/core/utils/vmess_parser.dart`](lib/core/utils/vmess_parser.dart)
+
+Формат: `vmess://` + base64 JSON
+
+| JSON key | → Server field |
+|----------|----------------|
+| `add` | `address` |
+| `port` | `port` |
+| `id` | `uuid` |
+| `ps` | `name` |
+| `net` | `network` (default: `tcp`) |
+| `path` | `wsPath` |
+| `host` | `wsHost` |
+| `sni` | `serverName` (fallback: address) |
+| `tls` | `security` (`tls` if tls=true or sni non-empty) |
+| `aid` | `alterId` |
+| `scy` | `encryption` (default: `auto`) |
+
+#### Subscription — [`lib/core/utils/subscription_fetcher.dart`](lib/core/utils/subscription_fetcher.dart)
+
+1. HTTP GET subscription URL
+2. Base64-decode (или plain text) → lines
+3. Каждая строка `vless://` → `VlessParser`, `vmess://` → `VmessParser`
+
+Hardcoded fetch headers:
+
+```dart
+headers: {
+  'User-Agent': 'v2rayN/6.0',
+  'Accept': '*/*',
+},
+```
+
+Timeouts: receive 15s, send 10s.
+
+### 5.2 Генерация sing-box JSON
+
+Файл: [`lib/core/utils/singbox_config_builder.dart`](lib/core/utils/singbox_config_builder.dart)
+
+#### Outbound tags
+
+| Constant | Value | Назначение |
+|----------|-------|------------|
+| `vlessPrimaryTag` | `vless-primary` | VLESS outbound tag |
+| `vmessBackupTag` | `cloudflare-backup` | VMess outbound tag |
+| `proxyOutboundTag(server)` | `node-{id}` | Batch probe per-node tag |
+| `urlTestGroupTag` | `latency-test` | urltest group tag |
+
+#### Ключевые методы
+
+| Метод | Строки | Назначение |
+|-------|--------|------------|
+| `build()` | 37–68 | Полный VPN config для одного сервера |
+| `buildBatchUrlTestProbeConfig()` | 74–115 | Batch latency probe |
+| `_buildOutbounds()` | **219–240** | VLESS vs VMess routing |
+| `_buildVlessOutbound()` | **242–271** | VLESS outbound JSON |
+| `_buildVmessOutbound()` | **273–299** | VMess outbound JSON |
+| `_buildVlessTransport()` | 305–318 | gRPC transport |
+| `_buildVmessTransport()` | 320–335 | WebSocket transport |
+| `_buildVlessTls()` | 337–360 | Reality/TLS для VLESS |
+| `_buildVmessTls()` | 362–375 | TLS для VMess |
+| `_buildProbeCommandInbound()` | 138–143 | Loopback mixed inbound (command.sock) |
+| `_buildDns()` | 151–200 | DNS servers + bootstrap domain rules |
+
+#### VLESS outbound (242–271)
+
+```dart
+Map<String, dynamic> _buildVlessOutbound(Server server, {required String tag}) {
+  final outbound = <String, dynamic>{
+    'type': 'vless',
+    'tag': tag,
+    'server': server.address,
+    'server_port': server.port,
+    'uuid': server.uuid,
+  };
+  // + flow (если не grpc/reality)
+  // + tls (reality/tls)
+  // + transport (grpc)
+  return outbound;
+}
+```
+
+#### VMess outbound (273–299)
+
+```dart
+Map<String, dynamic> _buildVmessOutbound(Server server, {required String tag}) {
+  final outbound = <String, dynamic>{
+    'type': 'vmess',
+    'tag': tag,
+    'server': server.address.isNotEmpty
+        ? server.address
+        : _pickCloudflareCleanIp(),          // ← HARDCODE fallback
+    'server_port': server.port > 0 ? server.port : _vmessCleanPort,  // ← 2053
+    'uuid': server.uuid,
+    'security': server.encryption.isNotEmpty ? server.encryption : 'auto',
+    'alter_id': server.alterId,
+  };
+  // + transport (ws), tls
+  return outbound;
+}
+```
+
+### 5.3 ⚠️ Точки хардкода (Infrastructure Defaults)
+
+> **Note:** Эти значения зашиты в коде и должны быть первым местом для поиска при смене инфраструктуры. Рекомендуется вынести в `infra_config.dart` или env-конфиг.
+
+#### [`singbox_config_builder.dart`](lib/core/utils/singbox_config_builder.dart) — основной infra hardcode
+
+| Значение | Строки | Назначение |
+|----------|--------|------------|
+| **`vpn.k1f1.xyz`**, **`safe.k1f1.xyz`** | 24–27 | DNS bootstrap domains (`_bootstrapDomains`) |
+| **`safe.k1f1.xyz`** | 28, 329, 365 | VMess WS `Host` header / TLS SNI fallback (`_vmessTransportHost`) |
+| **`104.16.132.229`** | 31 | Cloudflare clean IP fallback |
+| **`104.16.133.229`** | 32 | Cloudflare clean IP fallback |
+| **`172.67.73.4`** | 33 | Cloudflare clean IP fallback |
+| Port **`2053`** | 35, 283 | VMess port fallback (`_vmessCleanPort`) |
+| **`1.1.1.1`** | 162 | Direct DNS server |
+| **`https://dns.google/dns-query`** | 132 | Probe DNS (Google DoH) |
+| **`127.0.0.1`** | 141 | Probe mixed inbound listen |
+| Port **`10001`** | 20, 142 | Probe command inbound port |
+| **`grpc`** | 311 | Default gRPC service name |
+| **`/`** | 325 | Default WebSocket path |
+| Private IP CIDRs | 390–408 | Route rules (RFC1918, link-local) |
+
+```dart
+// singbox_config_builder.dart:24-35
+static const List<String> _bootstrapDomains = [
+  'vpn.k1f1.xyz',
+  'safe.k1f1.xyz',
+];
+static const String _vmessTransportHost = 'safe.k1f1.xyz';
+
+static const List<String> _cloudflareCleanIps = [
+  '104.16.132.229',
+  '104.16.133.229',
+  '172.67.73.4',
+];
+static const int _vmessCleanPort = 2053;
+```
+
+#### [`app_constants.dart`](lib/core/constants/app_constants.dart) — TUN/DNS ports
+
+| Значение | Строки | Назначение |
+|----------|--------|------------|
+| TUN **`172.19.0.1/30`** | 54 | IPv4 TUN address |
+| TUN **`fdfe:dcba:9876::1/126`** | 55 | IPv6 TUN address |
+| MTU **`1420`** | 56 | TUN MTU |
+| DNS port **`6450`** | 57 | sing-box DNS inbound |
+| Mixed port **`6480`** | 58 | sing-box mixed inbound |
+
+#### [`server.dart`](lib/domain/entities/server.dart) — entity defaults
+
+| Default | Значение |
+|---------|----------|
+| `security` | **`reality`** |
+| `fingerprint` | **`chrome`** |
+| `network` | **`tcp`** |
+| `encryption` | **`auto`** |
+
+#### Прочий hardcode
+
+| Значение | Файл | Строки | Назначение |
+|----------|------|--------|------------|
+| **`k1f1.xyz`** | [`server_deduplicator.dart`](lib/core/utils/server_deduplicator.dart) | 18–19 | Subscription dedup detection |
+| **`https://api.telegram.org`** | [`ping_target.dart`](lib/domain/entities/ping_target.dart) | 6 | Default ping target |
+| **`https://www.gstatic.com/generate_204`** | `ping_target.dart` | 11 | Google ping target |
+| **`1.1.1.1`** | [`SingBoxVpnService.kt`](android/app/src/main/kotlin/com/vpnapp/SingBoxVpnService.kt) | ~269 | Android DNS fallback |
+| gRPC port **`17078`** | [`core_interface_helper.dart`](lib/core/hiddify/core_interface/core_interface_helper.dart), [`HiddifyCoreHelper/main.swift`](macos/HiddifyCoreHelper/main.swift) | 15, 21 | Desktop core gRPC |
+| Port **`8447`** | — | — | **Не в lib/** — только в test fixtures |
+
+> **Note:** Port **8447** встречается только в тестовых subscription fixtures, не в production коде.
+
+### 5.4 Связанные утилиты
+
+| Файл | Назначение |
+|------|------------|
+| [`server_deduplicator.dart`](lib/core/utils/server_deduplicator.dart) | Dedup серверов по fingerprint |
+| [`server_latency_tester.dart`](lib/core/utils/server_latency_tester.dart) | Batch urltest через ephemeral proxy |
+| [`server_pinger.dart`](lib/core/utils/server_pinger.dart) | ICMP/TCP ping helpers |
+| [`server_grouper.dart`](lib/core/utils/server_grouper.dart) | Группировка серверов (country, etc.) |
+| [`ru_app_filter.dart`](lib/core/utils/ru_app_filter.dart) | RU split-tunnel presets |
+| [`deep_link_service.dart`](lib/core/utils/deep_link_service.dart) | `vpnapp://` deep links |
+
+### VPN data flow (упрощённо)
+
+```mermaid
+flowchart LR
+  Link["vless:// / vmess:// / subscription URL"]
+  Parsers["VlessParser / VmessParser / SubscriptionFetcher"]
+  Server["Server entity"]
+  Builder["SingBoxConfigBuilder"]
+  JSON["sing-box JSON"]
+  Platform["Platform Datasource"]
+  Native["SingBoxVpnService / Desktop FFI"]
+
+  Link --> Parsers --> Server --> Builder --> JSON --> Platform --> Native
+```
+
+---
+
+## 🤖 Нативная обвязка и Unix-сокет (Platform Channels)
+
+### Android Kotlin — файлы
+
+| Файл | Путь | Роль |
+|------|------|------|
+| `MainActivity.kt` | [`android/app/src/main/kotlin/com/vpnapp/MainActivity.kt`](android/app/src/main/kotlin/com/vpnapp/MainActivity.kt) | Регистрация `SingBoxPlugin` |
+| `SingBoxPlugin.kt` | [`android/.../SingBoxPlugin.kt`](android/app/src/main/kotlin/com/vpnapp/SingBoxPlugin.kt) | Method/Event channels → start/stop/status/logs/traffic |
+| `SingBoxVpnService.kt` | [`android/.../SingBoxVpnService.kt`](android/app/src/main/kotlin/com/vpnapp/SingBoxVpnService.kt) | `VpnService` + libbox TUN interface |
+| `SingBoxEphemeralProxy.kt` | [`android/.../SingBoxEphemeralProxy.kt`](android/app/src/main/kotlin/com/vpnapp/SingBoxEphemeralProxy.kt) | Ephemeral proxy для batch urltest |
+| `InstalledAppsChannel.kt` | [`android/.../InstalledAppsChannel.kt`](android/app/src/main/kotlin/com/vpnapp/InstalledAppsChannel.kt) | Список установленных приложений |
+
+Native lib: `android/libs/libcore.aar` (Hiddify libcore, не в git).
+
+### Platform channels
+
+Из [`app_constants.dart`](lib/core/constants/app_constants.dart):
+
+| Channel | Name | Тип |
+|---------|------|-----|
+| Method | `com.vpnapp/singbox` | start, stop, reload, getStatus, getLogs |
+| Event | `com.vpnapp/singbox/status` | VPN status stream |
+| Event | `com.vpnapp/singbox/traffic` | Upload/download stats |
+
+Dart-side: [`singbox_platform_datasource.dart`](lib/data/datasources/singbox_platform_datasource.dart).
+
+### command.sock — Unix-сокет управления
+
+#### Путь сокета
+
+Сокет **не** имеет фиксированного абсолютного пути. Создаётся по адресу:
+
+```
+{context.filesDir}/command.sock
+```
+
+где `context.filesDir` = internal app files directory Android.
+
+#### Константы (SingBoxEphemeralProxy.kt)
+
+```kotlin
+private const val PROBE_COMMAND_INBOUND_TAG = "probe-command"
+private const val PROBE_COMMAND_INBOUND_PORT = 10001
+private const val COMMAND_SOCK_NAME = "command.sock"
+private const val SOCKET_WAIT_MS = 10_000L
+```
+
+#### CommandServer.start()
+
+Единственный вызов `.start()` — в `ensureCommandServerStarted()`:
+
+```kotlin
+// SingBoxEphemeralProxy.kt:207-212
+private fun ensureCommandServerStarted(server: CommandServer) {
+    if (commandServerStarted) return
+    server.start()
+    commandServerStarted = true
+    Log.i(TAG, "CommandServer.start() OK")
+}
+```
+
+Вызывается из `applyConfig()` (line 74) **до** `startOrReloadService()`.
+
+> **Note:** `SingBoxVpnService` (основной VPN tunnel) **не** вызывает `CommandServer.start()` — только `startOrReloadService()`.
+
+#### Sequence diagram — urltest flow
+
+```mermaid
+sequenceDiagram
+  participant Dart as ServerLatencyTester
+  participant Proxy as SingBoxEphemeralProxy
+  participant Libbox as Libbox/Hiddify
+  participant Sock as command.sock
+
+  Dart->>Proxy: applyConfig(probe JSON with mixed:10001)
+  Proxy->>Libbox: Libbox.setup(basePath=filesDir)
+  Proxy->>Libbox: CommandServer.start()
+  Libbox->>Sock: create filesDir/command.sock
+  Proxy->>Libbox: startOrReloadService(probe config)
+  Proxy->>Sock: waitForCommandSocket(timeout=10s)
+  Proxy->>Libbox: StandaloneCommandClient.urlTest(groupTag)
+  Libbox-->>Proxy: outbound delays
+  Proxy-->>Dart: Map of tag → latency ms
+```
+
+#### Dart trigger — probe inbound
+
+В `buildBatchUrlTestProbeConfig()` создаётся скрытый loopback inbound, который заставляет libbox создать `command.sock`:
+
+```dart
+// singbox_config_builder.dart:18-20, 138-143
+static const String probeCommandInboundTag = 'probe-command';
+static const int probeCommandInboundPort = 10001;
+
+Map<String, dynamic> _buildProbeCommandInbound() => {
+  'type': 'mixed',
+  'tag': probeCommandInboundTag,
+  'listen': '127.0.0.1',
+  'listen_port': probeCommandInboundPort,
+};
+```
+
+### VPN tunnel vs Ephemeral proxy
+
+| Режим | Kotlin class | CommandServer.start() | Config source |
+|-------|-------------|----------------------|---------------|
+| **VPN tunnel** | `SingBoxVpnService` | ❌ Нет | `SingBoxConfigBuilder.build()` |
+| **Urltest probe** | `SingBoxEphemeralProxy` | ✅ Да | `SingBoxConfigBuilder.buildBatchUrlTestProbeConfig()` |
+
+### Desktop bridge (Windows / macOS)
+
+| Компонент | Файл | Роль |
+|-----------|------|------|
+| gRPC client | [`hiddify_core_service.dart`](lib/core/hiddify/hiddify_core_service.dart) | Управление core через gRPC |
+| Desktop datasource | [`singbox_platform_datasource_desktop.dart`](lib/data/datasources/singbox_platform_datasource_desktop.dart) | FFI + gRPC wrapper |
+| Core directories | [`core_directories.dart`](lib/core/hiddify/core_directories.dart) | Paths к binary/config |
+| Privileged helper | [`macos/HiddifyCoreHelper/main.swift`](macos/HiddifyCoreHelper/main.swift) | gRPC server на port **17078** |
+| Prebuilt binaries | [`native/macos/bin/`](native/macos/bin/), [`native/windows/bin/`](native/windows/bin/) | Hiddify dylib/DLL |
+
+---
+
+## Связанные документы
+
+| Документ | Содержание |
+|----------|------------|
+| [README.md](README.md) | Setup, сборка AAR/DLL, CI |
+| [flutter_launcher_icons.yaml](flutter_launcher_icons.yaml) | Генерация launcher icons |
+| [scripts/](scripts/) | Build/prep scripts для native libs |
+
+---
+
+*Последнее обновление: аудит кодовой базы v1.0.0+1.*
