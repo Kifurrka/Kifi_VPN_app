@@ -8,14 +8,22 @@ import 'package:vless_vpn_app/core/utils/server_grouper.dart';
 import 'package:vless_vpn_app/core/utils/server_latency_tester.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
+import 'package:vless_vpn_app/domain/entities/ping_thresholds.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
+import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
+import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
+import 'package:vless_vpn_app/domain/repositories/ephemeral_proxy_repository.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
 import 'package:vless_vpn_app/domain/usecases/add_server_from_link.dart';
 import 'package:vless_vpn_app/domain/usecases/add_servers_from_subscription.dart';
+import 'package:vless_vpn_app/domain/usecases/connect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/delete_server.dart';
-import 'package:vless_vpn_app/domain/usecases/get_connection_settings.dart';
+import 'package:vless_vpn_app/domain/usecases/disconnect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/get_dev_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/get_servers.dart';
+import 'package:vless_vpn_app/domain/usecases/get_split_tunnel_config.dart';
+import 'package:vless_vpn_app/domain/usecases/get_vpn_status.dart';
+import 'package:vless_vpn_app/domain/usecases/set_dev_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/update_subscription.dart';
 
 part 'server_list_state.dart';
@@ -31,10 +39,17 @@ class ServerListCubit extends Cubit<ServerListState> {
   final ServerRepository serverRepository;
   final DeepLinkService deepLinkService;
   final ServerLatencyTester latencyTester;
-  final GetConnectionSettings getConnectionSettings;
   final GetDevSettings getDevSettings;
+  final SetDevSettings setDevSettings;
+  final DisconnectVpn disconnectVpn;
+  final ConnectVpn connectVpn;
+  final GetVpnStatus getVpnStatus;
+  final GetSplitTunnelConfig getSplitTunnelConfig;
+  final EphemeralProxyRepository ephemeralProxy;
 
   StreamSubscription<String>? _deepLinkSub;
+  int _pingGeneration = 0;
+  bool _startupPingTriggered = false;
 
   ServerListCubit({
     required this.getServers,
@@ -45,8 +60,13 @@ class ServerListCubit extends Cubit<ServerListState> {
     required this.serverRepository,
     required this.deepLinkService,
     required this.latencyTester,
-    required this.getConnectionSettings,
     required this.getDevSettings,
+    required this.setDevSettings,
+    required this.disconnectVpn,
+    required this.connectVpn,
+    required this.getVpnStatus,
+    required this.getSplitTunnelConfig,
+    required this.ephemeralProxy,
   }) : super(ServerListInitial()) {
     _deepLinkSub = deepLinkService.linkStream.listen(_handleIncomingLink);
   }
@@ -56,12 +76,28 @@ class ServerListCubit extends Cubit<ServerListState> {
   Future<void> loadServers() async {
     emit(ServerListLoading());
     try {
-      final servers    = await getServers();
+      final servers = await getServers();
       final selectedId = await serverRepository.getSelectedServerId();
-      emit(ServerListLoaded(servers: servers, selectedServerId: selectedId));
+      final devSettings = await getDevSettings();
+      final groupOrder = await serverRepository.getSubscriptionGroupOrder();
+      emit(
+        ServerListLoaded(
+          servers: servers,
+          selectedServerId: selectedId,
+          pingTarget: devSettings.pingTarget,
+          subscriptionGroupOrder: groupOrder,
+          pingThresholds: devSettings.pingThresholds,
+        ),
+      );
 
-      // Trigger auto-refresh in the background if the subscription is stale.
       _maybeAutoRefresh();
+
+      if (!_startupPingTriggered &&
+          devSettings.autoPingOnStartup &&
+          servers.isNotEmpty) {
+        _startupPingTriggered = true;
+        unawaited(pingAll());
+      }
     } catch (e) {
       emit(ServerListError(e.toString()));
     }
@@ -87,6 +123,8 @@ class ServerListCubit extends Cubit<ServerListState> {
       await serverRepository.saveSubscriptionUrl(url);
       final servers = await addServersFromSubscription(url);
       await serverRepository.saveSubscriptionLastUpdate(DateTime.now());
+      final groupKey = ServerGrouper.subscriptionGroupKey(url);
+      await _ensureGroupInOrder(groupKey);
       await loadServers();
       return servers.length;
     } catch (e) {
@@ -144,6 +182,13 @@ class ServerListCubit extends Cubit<ServerListState> {
         await serverRepository.clearSubscriptionLastUpdate();
       }
 
+      final order = await serverRepository.getSubscriptionGroupOrder();
+      if (order.contains(groupId)) {
+        await serverRepository.saveSubscriptionGroupOrder(
+          order.where((id) => id != groupId).toList(),
+        );
+      }
+
       await loadServers();
     } catch (e) {
       emit(ServerListError(e.toString()));
@@ -186,6 +231,21 @@ class ServerListCubit extends Cubit<ServerListState> {
     }
   }
 
+  /// Moves a subscription group to the top of the Nodes list.
+  Future<void> moveSubscriptionGroupToTop(String groupId) async {
+    if (groupId == 'direct') return;
+
+    final current = state;
+    if (current is! ServerListLoaded) return;
+
+    final order = List<String>.from(current.subscriptionGroupOrder);
+    order.remove(groupId);
+    order.insert(0, groupId);
+
+    await serverRepository.saveSubscriptionGroupOrder(order);
+    emit(current.copyWith(subscriptionGroupOrder: order));
+  }
+
   void toggleGroupExpanded(String groupId) {
     final current = state;
     if (current is! ServerListLoaded) return;
@@ -198,22 +258,60 @@ class ServerListCubit extends Cubit<ServerListState> {
     emit(current.copyWith(collapsedGroupIds: collapsed));
   }
 
-  void setPingTarget(PingTarget target) {
+  Future<void> setPingTarget(PingTarget target) async {
     final current = state;
     if (current is! ServerListLoaded) return;
     emit(current.copyWith(pingTarget: target, targetSitePings: const {}));
+
+    final devSettings = await getDevSettings();
+    await setDevSettings(devSettings.copyWith(pingTarget: target));
+  }
+
+  Future<void> setPingThresholds(PingThresholds thresholds) async {
+    final normalized = thresholds.normalized();
+    final current = state;
+    if (current is ServerListLoaded) {
+      emit(current.copyWith(pingThresholds: normalized));
+    }
+
+    final devSettings = await getDevSettings();
+    await setDevSettings(devSettings.copyWith(pingThresholds: normalized));
+  }
+
+  /// Stops an in-flight ping (ephemeral core + UI spinner).
+  void cancelPing() {
+    _pingGeneration++;
+    unawaited(ephemeralProxy.stop());
+    final current = state;
+    if (current is ServerListLoaded && current.isPinging) {
+      emit(current.copyWith(isPinging: false));
+    }
   }
 
   /// Pings every server (TCP + batch urltest) and updates state incrementally.
-  /// Returns true when target urltest was skipped because VPN is active.
-  Future<bool> pingAll() async {
+  Future<void> pingAll() async {
     final current = state;
-    if (current is! ServerListLoaded || current.servers.isEmpty) return false;
-    if (current.isPinging) return false;
+    if (current is! ServerListLoaded || current.servers.isEmpty) return;
+    if (current.isPinging) return;
 
-    final connectionSettings = await getConnectionSettings();
     final devSettings = await getDevSettings();
     final pingTarget = current.pingTarget;
+    final pingGen = ++_pingGeneration;
+
+    Server? restoreServer;
+    SplitTunnelConfig? restoreSplit;
+    var shouldRestoreVpn = false;
+
+    final vpnStatus = await getVpnStatus();
+    if (vpnStatus.isConnected || vpnStatus.isConnecting) {
+      restoreServer = current.selectedServer;
+      if (restoreServer != null) {
+        shouldRestoreVpn = true;
+        restoreSplit = await getSplitTunnelConfig();
+        await disconnectVpn();
+        await _waitForVpnStatus(VpnConnectionStatus.disconnected);
+      }
+    }
 
     emit(
       current.copyWith(
@@ -230,9 +328,10 @@ class ServerListCubit extends Cubit<ServerListState> {
       final result = await latencyTester.pingAll(
         current.servers,
         pingTarget,
-        connectionSettings: connectionSettings,
         devSettings: devSettings,
+        isCancelled: () => pingGen != _pingGeneration,
         onNodeResult: (id, latency) {
+          if (pingGen != _pingGeneration) return;
           nodePings[id] = latency;
           final s = state;
           if (s is ServerListLoaded) {
@@ -240,6 +339,7 @@ class ServerListCubit extends Cubit<ServerListState> {
           }
         },
         onTargetResult: (id, latency) {
+          if (pingGen != _pingGeneration) return;
           targetPings[id] = latency;
           final s = state;
           if (s is ServerListLoaded) {
@@ -252,8 +352,10 @@ class ServerListCubit extends Cubit<ServerListState> {
         },
       );
 
+      if (pingGen != _pingGeneration) return;
+
       final s = state;
-      if (s is! ServerListLoaded) return result.targetSkippedDueToVpn;
+      if (s is! ServerListLoaded) return;
 
       final sorted = [...s.servers]..sort((a, b) {
           final pa = result.nodePings[a.id];
@@ -272,12 +374,10 @@ class ServerListCubit extends Cubit<ServerListState> {
           isPinging: false,
         ),
       );
-
-      return result.targetSkippedDueToVpn;
     } catch (e, st) {
       _log('pingAll failed: $e\n$st');
       final s = state;
-      if (s is ServerListLoaded) {
+      if (s is ServerListLoaded && pingGen == _pingGeneration) {
         emit(
           s.copyWith(
             pings: Map<String, int?>.from(nodePings),
@@ -286,8 +386,32 @@ class ServerListCubit extends Cubit<ServerListState> {
           ),
         );
       }
-      return false;
+    } finally {
+      if (shouldRestoreVpn &&
+          restoreServer != null &&
+          restoreSplit != null &&
+          pingGen == _pingGeneration) {
+        try {
+          await connectVpn(restoreServer, restoreSplit);
+          await _waitForVpnStatus(VpnConnectionStatus.connected);
+        } catch (e, st) {
+          _log('pingAll VPN restore failed: $e\n$st');
+        }
+      }
     }
+  }
+
+  Future<void> _waitForVpnStatus(
+    VpnConnectionStatus target, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      final status = await getVpnStatus();
+      if (status.status == target) return;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    throw TimeoutException('VPN did not reach $target within ${timeout.inSeconds}s');
   }
 
   @override
@@ -297,6 +421,13 @@ class ServerListCubit extends Cubit<ServerListState> {
   }
 
   // ── Internals ─────────────────────────────────────────────────────────
+
+  Future<void> _ensureGroupInOrder(String groupId) async {
+    if (groupId == 'direct') return;
+    final order = await serverRepository.getSubscriptionGroupOrder();
+    if (order.contains(groupId)) return;
+    await serverRepository.saveSubscriptionGroupOrder([...order, groupId]);
+  }
 
   /// Routes an incoming link from [DeepLinkService] to the right handler.
   void _handleIncomingLink(String link) {

@@ -6,7 +6,6 @@ import 'package:vless_vpn_app/core/localization/app_strings.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
-import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/usecases/get_dev_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/set_dev_settings.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
@@ -76,39 +75,6 @@ class _DevSettingsPageState extends State<DevSettingsPage> {
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  SectionHeader(title: strings.devSettingsPingSection),
-                  _Card(
-                    child: Column(
-                      children: PingTarget.values.map((target) {
-                        return RadioListTile<PingTarget>(
-                          value: target,
-                          groupValue: _settings.pingTarget,
-                          title: Text(
-                            target == PingTarget.telegram
-                                ? strings.pingTargetTelegram
-                                : strings.pingTargetGoogle,
-                            style: AppTypography.heading(
-                              '',
-                              color: colors.textPrimary,
-                              size: 14,
-                            ),
-                          ),
-                          subtitle: Text(
-                            target.testUrl,
-                            style: AppTypography.mono(
-                              '',
-                              color: colors.textSecondary,
-                              size: 10,
-                            ),
-                          ),
-                          onChanged: (value) {
-                            if (value == null) return;
-                            _save(_settings.copyWith(pingTarget: value));
-                          },
-                        );
-                      }).toList(),
-                    ),
-                  ),
                   SectionHeader(title: strings.devSettingsCustomUrlSection),
                   _Card(
                     child: Padding(
@@ -149,44 +115,6 @@ class _DevSettingsPageState extends State<DevSettingsPage> {
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-                  SectionHeader(title: strings.devSettingsTimeoutSection),
-                  _Card(
-                    child: ListTile(
-                      title: Text(
-                        strings.devSettingsTimeoutLabel,
-                        style: AppTypography.heading(
-                          '',
-                          color: colors.textPrimary,
-                          size: 14,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${_settings.urlTestTimeoutSec}s',
-                        style: AppTypography.mono(
-                          '',
-                          color: colors.textSecondary,
-                          size: 11,
-                        ),
-                      ),
-                      trailing: SizedBox(
-                        width: 120,
-                        child: Slider(
-                          value: _settings.urlTestTimeoutSec.toDouble(),
-                          min: 5,
-                          max: 120,
-                          divisions: 23,
-                          label: '${_settings.urlTestTimeoutSec}s',
-                          onChanged: (value) {
-                            _save(
-                              _settings.copyWith(
-                                urlTestTimeoutSec: value.round(),
-                              ),
-                            );
-                          },
-                        ),
                       ),
                     ),
                   ),

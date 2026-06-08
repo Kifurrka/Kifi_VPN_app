@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
@@ -7,12 +6,15 @@ import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/localization/app_strings.dart';
 import 'package:vless_vpn_app/core/platform/platform_utils.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
-import 'package:vless_vpn_app/domain/usecases/get_connection_settings.dart';
-import 'package:vless_vpn_app/domain/usecases/set_connection_settings.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
+import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
+import 'package:vless_vpn_app/domain/entities/ping_target.dart';
+import 'package:vless_vpn_app/domain/entities/ping_thresholds.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
+import 'package:vless_vpn_app/domain/usecases/get_dev_settings.dart';
+import 'package:vless_vpn_app/domain/usecases/set_dev_settings.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
+import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
 import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
@@ -25,13 +27,11 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  final _getConnectionSettings = sl<GetConnectionSettings>();
-  final _setConnectionSettings = sl<SetConnectionSettings>();
+  final _getDevSettings = sl<GetDevSettings>();
+  final _setDevSettings = sl<SetDevSettings>();
   final _serverRepository = sl<ServerRepository>();
 
-  final _mtuController = TextEditingController();
-
-  ConnectionSettings _settings = const ConnectionSettings();
+  DevSettings _devSettings = DevSettings.defaults;
   bool _pinEnabledApps = true;
   int _subscriptionRefreshIntervalMin =
       AppConstants.subscriptionRefreshIntervalMin;
@@ -47,20 +47,31 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _load() async {
-    final settings = await _getConnectionSettings();
+    final devSettings = await _getDevSettings();
     final pin = await _serverRepository.getPinEnabledApps();
     final refreshInterval =
         await _serverRepository.getSubscriptionRefreshIntervalMin();
     final devUnlocked = await _serverRepository.isDevSettingsUnlocked();
     if (!mounted) return;
     setState(() {
-      _settings = settings;
+      _devSettings = devSettings;
       _pinEnabledApps = pin;
       _subscriptionRefreshIntervalMin = refreshInterval;
       _devUnlocked = devUnlocked;
-      _mtuController.text = settings.mtu.toString();
       _loaded = true;
     });
+  }
+
+  Future<void> _saveDevSettings(DevSettings settings) async {
+    setState(() => _devSettings = settings);
+    await _setDevSettings(settings);
+    try {
+      final cubit = context.read<ServerListCubit>();
+      await cubit.setPingTarget(settings.pingTarget);
+      await cubit.setPingThresholds(settings.pingThresholds);
+    } catch (_) {
+      // ServerListCubit may be unavailable outside main shell.
+    }
   }
 
   Future<void> _onVersionTap() async {
@@ -81,23 +92,6 @@ class _SettingsPageState extends State<SettingsPage> {
         SnackBar(content: Text(context.strings.devSettingsUnlocked)),
       );
     }
-  }
-
-  Future<void> _save(ConnectionSettings settings) async {
-    setState(() => _settings = settings);
-    await _setConnectionSettings(settings);
-  }
-
-  void _onMtuChanged(String value) {
-    final mtu = int.tryParse(value.trim());
-    if (mtu == null || mtu <= 0) return;
-    _save(_settings.copyWith(mtu: mtu));
-  }
-
-  @override
-  void dispose() {
-    _mtuController.dispose();
-    super.dispose();
   }
 
   @override
@@ -149,14 +143,21 @@ class _SettingsPageState extends State<SettingsPage> {
                 await _serverRepository.saveSubscriptionRefreshIntervalMin(v);
               },
             ),
-            SectionHeader(title: strings.connectionSection),
-            _AntiDpiBlock(
+            SectionHeader(title: strings.pingSettingsSection),
+            _PingSettingsCard(
               loaded: _loaded,
-              settings: _settings,
-              mtuController: _mtuController,
-              onMtuChanged: _onMtuChanged,
-              onFragmentToggled: (v) =>
-                  _save(_settings.copyWith(fragmentEnabled: v)),
+              settings: _devSettings,
+              strings: strings,
+              onAutoPingChanged: (v) =>
+                  _saveDevSettings(_devSettings.copyWith(autoPingOnStartup: v)),
+              onTargetChanged: (target) =>
+                  _saveDevSettings(_devSettings.copyWith(pingTarget: target)),
+              onTimeoutChanged: (sec) => _saveDevSettings(
+                _devSettings.copyWith(urlTestTimeoutSec: sec),
+              ),
+              onThresholdsChanged: (thresholds) => _saveDevSettings(
+                _devSettings.copyWith(pingThresholds: thresholds),
+              ),
             ),
             SectionHeader(title: strings.appearanceSection),
             _LanguageTile(strings: strings),
@@ -194,23 +195,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.developer_mode_rounded,
                 iconColor: AppColors.primary,
                 title: strings.devSettingsTitle,
-                subtitle: strings.pingTargetLabel,
+                subtitle: strings.devSettingsCustomUrlSection,
                 onTap: () => context.push(RouteConstants.devSettings),
               ),
-            _SettingsTile(
-              icon: Icons.code_rounded,
-              iconColor: colors.textSecondary,
-              title: strings.engine,
-              subtitle: 'sing-box + VLESS Reality',
-              onTap: null,
-            ),
-            _SettingsTile(
-              icon: Icons.shield_rounded,
-              iconColor: colors.textSecondary,
-              title: strings.protocol,
-              subtitle: 'VLESS · XTLS-RPRX-Vision',
-              onTap: null,
-            ),
             const SizedBox(height: 24),
             Center(
               child: Text(
@@ -429,109 +416,222 @@ class _SubscriptionRefreshTile extends StatelessWidget {
   }
 }
 
-class _AntiDpiBlock extends StatelessWidget {
+class _PingSettingsCard extends StatelessWidget {
   final bool loaded;
-  final ConnectionSettings settings;
-  final TextEditingController mtuController;
-  final ValueChanged<String> onMtuChanged;
-  final ValueChanged<bool> onFragmentToggled;
+  final DevSettings settings;
+  final AppStrings strings;
+  final ValueChanged<bool> onAutoPingChanged;
+  final ValueChanged<PingTarget> onTargetChanged;
+  final ValueChanged<int> onTimeoutChanged;
+  final ValueChanged<PingThresholds> onThresholdsChanged;
 
-  const _AntiDpiBlock({
+  const _PingSettingsCard({
     required this.loaded,
     required this.settings,
-    required this.mtuController,
-    required this.onMtuChanged,
-    required this.onFragmentToggled,
+    required this.strings,
+    required this.onAutoPingChanged,
+    required this.onTargetChanged,
+    required this.onTimeoutChanged,
+    required this.onThresholdsChanged,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final strings = context.strings;
 
     return _SettingsCard(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(
-                      color: AppColors.accent.withValues(alpha: 0.2)),
+      child: Column(
+        children: [
+          SwitchListTile(
+            value: settings.autoPingOnStartup,
+            title: Text(
+              strings.autoPingOnStartup,
+              style: AppTypography.heading(
+                '',
+                color: colors.textPrimary,
+                size: 15,
+              ),
+            ),
+            subtitle: Text(
+              strings.autoPingOnStartupSubtitle,
+              style: AppTypography.mono(
+                '',
+                color: colors.textSecondary,
+                size: 11,
+              ),
+            ),
+            onChanged: loaded ? onAutoPingChanged : null,
+          ),
+          const Divider(height: 1),
+          ListTile(
+            title: Text(
+              strings.pingTargetLabel,
+              style: AppTypography.heading(
+                '',
+                color: colors.textPrimary,
+                size: 15,
+              ),
+            ),
+            trailing: DropdownButton<PingTarget>(
+              value: settings.pingTarget,
+              underline: const SizedBox.shrink(),
+              items: PingTarget.values
+                  .map(
+                    (target) => DropdownMenuItem(
+                      value: target,
+                      child: Text(
+                        target == PingTarget.telegram
+                            ? strings.pingTargetTelegram
+                            : strings.pingTargetGoogle,
+                        style: AppTypography.mono(
+                          '',
+                          color: colors.textPrimary,
+                          size: 12,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: loaded
+                  ? (value) {
+                      if (value != null) onTargetChanged(value);
+                    }
+                  : null,
+            ),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            title: Text(
+              strings.devSettingsTimeoutLabel,
+              style: AppTypography.heading(
+                '',
+                color: colors.textPrimary,
+                size: 15,
+              ),
+            ),
+            subtitle: Text(
+              '${settings.urlTestTimeoutSec}s',
+              style: AppTypography.mono(
+                '',
+                color: colors.textSecondary,
+                size: 11,
+              ),
+            ),
+            trailing: SizedBox(
+              width: 160,
+              child: Slider(
+                value: settings.urlTestTimeoutSec.toDouble(),
+                min: 5,
+                max: 30,
+                divisions: 25,
+                label: '${settings.urlTestTimeoutSec}s',
+                onChanged: loaded ? (v) => onTimeoutChanged(v.round()) : null,
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.pingThresholdLabel,
+                  style: AppTypography.heading(
+                    '',
+                    color: colors.textPrimary,
+                    size: 15,
+                  ),
                 ),
-                child: const Icon(Icons.security_rounded,
-                    color: AppColors.accent, size: 18),
-              ),
-              title: Text(
-                strings.antiDpiSettings,
-                style: AppTypography.heading('',
-                    color: colors.textPrimary, size: 15),
-              ),
+                const SizedBox(height: 4),
+                Text(
+                  strings.pingThresholdSubtitle(
+                    settings.pingThresholds.greenMaxMs,
+                    settings.pingThresholds.yellowMaxMs,
+                  ),
+                  style: AppTypography.mono(
+                    '',
+                    color: colors.textSecondary,
+                    size: 11,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                RangeSlider(
+                  values: RangeValues(
+                    settings.pingThresholds.greenMaxMs.toDouble(),
+                    settings.pingThresholds.yellowMaxMs.toDouble(),
+                  ),
+                  min: PingThresholds.minMs.toDouble(),
+                  max: PingThresholds.maxMs.toDouble(),
+                  divisions:
+                      ((PingThresholds.maxMs - PingThresholds.minMs) / 10)
+                          .round(),
+                  labels: RangeLabels(
+                    '${settings.pingThresholds.greenMaxMs}',
+                    '${settings.pingThresholds.yellowMaxMs}',
+                  ),
+                  onChanged: loaded
+                      ? (values) {
+                          onThresholdsChanged(
+                            PingThresholds(
+                              greenMaxMs: values.start.round(),
+                              yellowMaxMs: values.end.round(),
+                            ).normalized(),
+                          );
+                        }
+                      : null,
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _ThresholdLegend(
+                      color: AppColors.connected,
+                      label: strings.pingThresholdGreenLegend,
+                    ),
+                    _ThresholdLegend(
+                      color: AppColors.connecting,
+                      label: strings.pingThresholdYellowLegend,
+                    ),
+                    _ThresholdLegend(
+                      color: AppColors.disconnected,
+                      label: strings.pingThresholdRedLegend,
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            _FieldLabel(label: strings.mtu, subtitle: strings.mtuSubtitle),
-            const SizedBox(height: 8),
-            TextField(
-              controller: mtuController,
-              enabled: loaded,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: AppTypography.mono('', color: colors.textPrimary, size: 13),
-              decoration: const InputDecoration(hintText: '1500'),
-              onChanged: onMtuChanged,
-            ),
-            const Divider(height: 24),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: settings.fragmentEnabled,
-              title: Text(
-                strings.fragment,
-                style: AppTypography.heading('',
-                    color: colors.textPrimary, size: 15),
-              ),
-              subtitle: Text(
-                strings.fragmentSubtitle,
-                style: AppTypography.mono('',
-                    color: colors.textSecondary, size: 11),
-              ),
-              onChanged: loaded ? onFragmentToggled : null,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _FieldLabel extends StatelessWidget {
+class _ThresholdLegend extends StatelessWidget {
+  final Color color;
   final String label;
-  final String? subtitle;
-  const _FieldLabel({required this.label, this.subtitle});
+
+  const _ThresholdLegend({required this.color, required this.label});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
         Text(
           label,
-          style: AppTypography.label('', color: colors.textPrimary, size: 11),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: AppTypography.mono('', color: colors.textSecondary, size: 10),
+          style: AppTypography.label(
+            label,
+            color: context.colors.textSecondary,
+            size: 10,
           ),
-        ],
+        ),
       ],
     );
   }

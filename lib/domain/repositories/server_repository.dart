@@ -67,4 +67,9 @@ abstract class ServerRepository {
   Future<bool> isDevSettingsUnlocked();
 
   Future<void> setDevSettingsUnlocked(bool value);
+
+  /// Persisted display order of subscription group ids (hosts).
+  Future<List<String>> getSubscriptionGroupOrder();
+
+  Future<void> saveSubscriptionGroupOrder(List<String> order);
 }

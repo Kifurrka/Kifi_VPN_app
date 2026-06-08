@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/localization/app_strings.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
+import 'package:vless_vpn_app/domain/entities/ping_target.dart';
+import 'package:vless_vpn_app/domain/entities/ping_thresholds.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
@@ -50,6 +52,8 @@ class HomePage extends StatelessWidget {
       bloc.add(VpnDisconnectRequested());
       return;
     }
+
+    context.read<ServerListCubit>().cancelPing();
 
     final serverState = context.read<ServerListCubit>().state;
     final server =
@@ -189,6 +193,25 @@ class HomePage extends StatelessWidget {
                                 uploadBytesPerSec: vpnState.uploadBytesPerSec,
                                 downloadBytesPerSec:
                                     vpnState.downloadBytesPerSec,
+                                totalUploadBytes: vpnState.totalUploadBytes,
+                                totalDownloadBytes: vpnState.totalDownloadBytes,
+                                hasPingValues: vpnState.isConnected,
+                                nodeLatencyMs: vpnState.isConnected &&
+                                        serverState is ServerListLoaded
+                                    ? serverState.pings[
+                                        vpnState.currentServer?.id]
+                                    : null,
+                                targetLatencyMs: vpnState.isConnected &&
+                                        serverState is ServerListLoaded
+                                    ? serverState.targetSitePings[
+                                        vpnState.currentServer?.id]
+                                    : null,
+                                pingTarget: serverState is ServerListLoaded
+                                    ? serverState.pingTarget
+                                    : PingTarget.defaultTarget,
+                                pingThresholds: serverState is ServerListLoaded
+                                    ? serverState.pingThresholds
+                                    : PingThresholds.defaults,
                               ),
                             ),
                           ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vless_vpn_app/core/localization/app_strings.dart';
@@ -32,11 +34,7 @@ class _ServersPageState extends State<ServersPage> {
   Future<void> _handleAdd() => runSmartAddFlow(context);
 
   Future<void> _pingAll() async {
-    final skipped = await context.read<ServerListCubit>().pingAll();
-    if (!mounted || !skipped) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.strings.targetPingSkippedVpn)),
-    );
+    await context.read<ServerListCubit>().pingAll();
   }
 
   Future<void> _refreshSubscription() async {
@@ -130,8 +128,9 @@ class _ServersPageState extends State<ServersPage> {
                         tooltip: strings.pingTargetLabel,
                         enabled: !isPinging,
                         initialValue: loadedState.pingTarget,
-                        onSelected: (target) =>
-                            context.read<ServerListCubit>().setPingTarget(target),
+                        onSelected: (target) => unawaited(
+                          context.read<ServerListCubit>().setPingTarget(target),
+                        ),
                         itemBuilder: (context) => PingTarget.values
                             .map(
                               (target) => PopupMenuItem(
@@ -241,7 +240,12 @@ class _ServersPageState extends State<ServersPage> {
 
               final vpnState = context.watch<VpnConnectionBloc>().state;
               final isConnected = vpnState.isConnected;
-              final groups = ServerGrouper.group(state.servers);
+              final groups = ServerGrouper.group(
+                state.servers,
+                groupOrder: state.subscriptionGroupOrder,
+              );
+              final subscriptionGroups =
+                  groups.where((g) => g.id != 'direct').toList();
               final cubit = context.read<ServerListCubit>();
 
               return ListView.builder(
@@ -271,6 +275,11 @@ class _ServersPageState extends State<ServersPage> {
                           isDirect: group.id == 'direct',
                           onRefresh:
                               group.id != 'direct' ? _refreshSubscription : null,
+                          onMoveToTop: group.id != 'direct' &&
+                                  subscriptionGroups.isNotEmpty &&
+                                  subscriptionGroups.first.id != group.id
+                              ? () => cubit.moveSubscriptionGroupToTop(group.id)
+                              : null,
                           onDelete: () => _deleteGroup(group),
                           strings: strings,
                           color: colors.textSecondary,
@@ -298,6 +307,7 @@ class _ServersPageState extends State<ServersPage> {
                               hasTargetPingResult: state.targetSitePings
                                   .containsKey(server.id),
                               pingTarget: state.pingTarget,
+                              pingThresholds: state.pingThresholds,
                               onTap: () async {
                                 if (server.id == state.selectedServerId) {
                                   return;
@@ -361,6 +371,7 @@ class _ServersPageState extends State<ServersPage> {
 class _GroupMenu extends StatelessWidget {
   final bool isDirect;
   final VoidCallback? onRefresh;
+  final VoidCallback? onMoveToTop;
   final VoidCallback onDelete;
   final AppStrings strings;
   final Color color;
@@ -368,6 +379,7 @@ class _GroupMenu extends StatelessWidget {
   const _GroupMenu({
     required this.isDirect,
     required this.onRefresh,
+    this.onMoveToTop,
     required this.onDelete,
     required this.strings,
     required this.color,
@@ -379,6 +391,7 @@ class _GroupMenu extends StatelessWidget {
       icon: Icon(Icons.more_vert_rounded, color: color, size: 20),
       onSelected: (value) {
         if (value == 'refresh') onRefresh?.call();
+        if (value == 'move_top') onMoveToTop?.call();
         if (value == 'delete') onDelete();
       },
       itemBuilder: (context) => [
@@ -390,6 +403,17 @@ class _GroupMenu extends StatelessWidget {
                 const Icon(Icons.cloud_sync_rounded, size: 18),
                 const SizedBox(width: 10),
                 Text(strings.refreshSubscription),
+              ],
+            ),
+          ),
+        if (!isDirect && onMoveToTop != null)
+          PopupMenuItem(
+            value: 'move_top',
+            child: Row(
+              children: [
+                const Icon(Icons.vertical_align_top_rounded, size: 18),
+                const SizedBox(width: 10),
+                Text(strings.moveSubscriptionToTop),
               ],
             ),
           ),

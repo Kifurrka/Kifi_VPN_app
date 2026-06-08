@@ -3,13 +3,12 @@ import 'dart:async';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/utils/server_pinger.dart';
 import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/repositories/ephemeral_proxy_repository.dart';
 
-/// Runs TCP node pings and a single batch native urltest cycle for target latency.
+/// Runs TCP node pings, then batch native urltest for alive nodes only.
 class ServerLatencyTester {
   final ServerPinger _pinger;
   final EphemeralProxyRepository _ephemeralProxy;
@@ -25,19 +24,22 @@ class ServerLatencyTester {
       ({
         Map<String, int?> nodePings,
         Map<String, int?> targetPings,
-        bool targetSkippedDueToVpn,
       })> pingAll(
     List<Server> servers,
     PingTarget pingTarget, {
-    required ConnectionSettings connectionSettings,
     required DevSettings devSettings,
+    bool Function()? isCancelled,
     void Function(String serverId, int? latencyMs)? onNodeResult,
     void Function(String serverId, int? latencyMs)? onTargetResult,
   }) async {
     final nodePings = <String, int?>{};
     final targetPings = <String, int?>{};
 
-    final nodeFuture = _pinger.pingAll(
+    if (servers.isEmpty) {
+      return (nodePings: nodePings, targetPings: targetPings);
+    }
+
+    await _pinger.pingAll(
       servers,
       onResult: (id, latency) {
         nodePings[id] = latency;
@@ -45,33 +47,66 @@ class ServerLatencyTester {
       },
     );
 
-    final vpnActive = await _ephemeralProxy.isVpnActive;
-    if (vpnActive || servers.isEmpty) {
-      await nodeFuture;
+    if (isCancelled?.call() == true) {
       return (
         nodePings: Map<String, int?>.from(nodePings),
         targetPings: targetPings,
-        targetSkippedDueToVpn: vpnActive,
       );
     }
 
-    final tags = servers.map(SingBoxConfigBuilder.proxyOutboundTag).toList();
+    final aliveServers = servers
+        .where((s) {
+          final ms = nodePings[s.id];
+          return ms != null && ms > 0;
+        })
+        .toList();
+
+    for (final server in servers) {
+      if (aliveServers.any((s) => s.id == server.id)) continue;
+      targetPings[server.id] = null;
+      onTargetResult?.call(server.id, null);
+    }
+
+    if (aliveServers.isEmpty || isCancelled?.call() == true) {
+      return (
+        nodePings: Map<String, int?>.from(nodePings),
+        targetPings: Map<String, int?>.from(targetPings),
+      );
+    }
+
+    final tags =
+        aliveServers.map(SingBoxConfigBuilder.proxyOutboundTag).toList();
     final testUrl = devSettings.effectiveTestUrl(pingTarget);
     final config = _configBuilder.buildBatchUrlTestProbeConfig(
-      servers,
+      aliveServers,
       testUrl: testUrl,
-      connectionSettings: connectionSettings,
     );
 
     try {
+      if (isCancelled?.call() == true) {
+        return (
+          nodePings: Map<String, int?>.from(nodePings),
+          targetPings: Map<String, int?>.from(targetPings),
+        );
+      }
+
       await _ephemeralProxy.applyConfig(configJson: config);
+
+      if (isCancelled?.call() == true) {
+        return (
+          nodePings: Map<String, int?>.from(nodePings),
+          targetPings: Map<String, int?>.from(targetPings),
+        );
+      }
+
       final delaysByTag = await _ephemeralProxy.measureAllUrlTestDelays(
         groupTag: AppConstants.urlTestGroupTag,
         outboundTags: tags,
         timeout: devSettings.urlTestTimeout,
       );
 
-      for (final server in servers) {
+      for (final server in aliveServers) {
+        if (isCancelled?.call() == true) break;
         final tag = SingBoxConfigBuilder.proxyOutboundTag(server);
         final delay = delaysByTag[tag];
         targetPings[server.id] = delay;
@@ -81,12 +116,9 @@ class ServerLatencyTester {
       await _ephemeralProxy.stop();
     }
 
-    await nodeFuture;
-
     return (
       nodePings: Map<String, int?>.from(nodePings),
       targetPings: Map<String, int?>.from(targetPings),
-      targetSkippedDueToVpn: false,
     );
   }
 }

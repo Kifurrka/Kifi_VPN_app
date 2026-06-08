@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 
@@ -64,18 +64,15 @@ void main() {
       expect(tun['auto_route'], isTrue);
     });
 
-    test('applies custom MTU from connection settings', () {
-      final json = builder.build(
-        testServer,
-        connectionSettings: const ConnectionSettings(mtu: 1300),
-      );
+    test('uses default TUN MTU', () {
+      final json = builder.build(testServer);
       final map = jsonDecode(json) as Map<String, dynamic>;
       final tun = (map['inbounds'] as List).firstWhere((i) => i['type'] == 'tun');
 
-      expect(tun['mtu'], 1300);
+      expect(tun['mtu'], AppConstants.tunMtu);
     });
 
-    test('omits tls fragment when fragment disabled', () {
+    test('omits tls fragment', () {
       final json = builder.build(testServer);
       final map = jsonDecode(json) as Map<String, dynamic>;
       final vless =
@@ -86,22 +83,6 @@ void main() {
       expect(tls.containsKey('record_fragment'), isFalse);
     });
 
-    test('injects tls fragment bool fields when fragment enabled', () {
-      final json = builder.build(
-        testServer,
-        connectionSettings: const ConnectionSettings(fragmentEnabled: true),
-      );
-      final map = jsonDecode(json) as Map<String, dynamic>;
-      final vless =
-          (map['outbounds'] as List).firstWhere((o) => o['type'] == 'vless');
-      final tls = vless['tls'] as Map<String, dynamic>;
-
-      expect(tls['enabled'], isTrue);
-      expect(tls['insecure'], isFalse);
-      expect(tls['fragment'], isTrue);
-      expect(tls['record_fragment'], isFalse);
-      expect(tls.containsKey('fragment_hint'), isFalse);
-    });
 
     test('builds VMess outbound from imported link fields', () {
       final vmessServer = Server(

@@ -61,6 +61,29 @@ void main() {
       expect(deduped.first.address, '88.218.122.81');
     });
 
+    test('shouldDeduplicateForSubscription is true for k1f1 hosts', () {
+      expect(
+        ServerDeduplicator.shouldDeduplicateForSubscription(
+          subscriptionUrl: 'https://vpn.k1f1.xyz/sub',
+        ),
+        isTrue,
+      );
+      expect(
+        ServerDeduplicator.shouldDeduplicateForSubscription(
+          subscriptionUrl: 'https://example.com/sub',
+          sourceGroup: 'vpn.k1f1.xyz',
+        ),
+        isTrue,
+      );
+      expect(
+        ServerDeduplicator.shouldDeduplicateForSubscription(
+          subscriptionUrl: 'https://provider.net/sub',
+          sourceGroup: 'provider.net',
+        ),
+        isFalse,
+      );
+    });
+
     test('findIpDuplicateIds returns stored IP ids with domain reference', () {
       final stored = [
         vlessServer(id: 'stored-ip', address: '88.218.122.81'),

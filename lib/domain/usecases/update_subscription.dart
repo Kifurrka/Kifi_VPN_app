@@ -31,20 +31,27 @@ class UpdateSubscription {
     final url = await _serverRepository.getSubscriptionUrl();
     if (url == null) return [];
 
-    final fresh = ServerDeduplicator.deduplicateDomainOverIp(
-      await _fetcher.fetch(url),
+    final groupKey = ServerGrouper.subscriptionGroupKey(url);
+    var fresh = await _fetcher.fetch(url);
+    final deduplicate = ServerDeduplicator.shouldDeduplicateForSubscription(
+      subscriptionUrl: url,
+      sourceGroup: groupKey,
     );
+    if (deduplicate) {
+      fresh = ServerDeduplicator.deduplicateDomainOverIp(fresh);
+    }
     var existing = await _serverRepository.getServers();
     final changed = <Server>[];
-    final groupKey = ServerGrouper.subscriptionGroupKey(url);
 
-    for (final duplicateId in ServerDeduplicator.findIpDuplicateIds(
-      existing,
-      fresh,
-    )) {
-      await _serverRepository.deleteServer(duplicateId);
+    if (deduplicate) {
+      for (final duplicateId in ServerDeduplicator.findIpDuplicateIds(
+        existing,
+        fresh,
+      )) {
+        await _serverRepository.deleteServer(duplicateId);
+      }
+      existing = await _serverRepository.getServers();
     }
-    existing = await _serverRepository.getServers();
 
     for (final newSrv in fresh) {
       final grouped = newSrv.copyWith(sourceGroup: groupKey);

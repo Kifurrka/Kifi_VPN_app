@@ -86,4 +86,12 @@ class ServerRepositoryImpl implements ServerRepository {
   @override
   Future<void> setDevSettingsUnlocked(bool value) =>
       _localDatasource.setDevSettingsUnlocked(value);
+
+  @override
+  Future<List<String>> getSubscriptionGroupOrder() =>
+      _localDatasource.getSubscriptionGroupOrder();
+
+  @override
+  Future<void> saveSubscriptionGroupOrder(List<String> order) =>
+      _localDatasource.saveSubscriptionGroupOrder(order);
 }

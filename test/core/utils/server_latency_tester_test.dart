@@ -2,7 +2,6 @@ import 'package:mocktail/mocktail.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/utils/server_latency_tester.dart';
 import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
@@ -31,10 +30,17 @@ void main() {
     uuid: 'uuid',
   );
 
+  final deadServer = Server(
+    id: 'dead',
+    name: 'Dead',
+    address: 'dead.com',
+    port: 443,
+    uuid: 'uuid-dead',
+  );
+
   setUpAll(() {
     registerFallbackValue(const Duration(seconds: 30));
     registerFallbackValue(<Server>[]);
-    registerFallbackValue(const ConnectionSettings());
     registerFallbackValue(DevSettings.defaults);
   });
 
@@ -43,7 +49,6 @@ void main() {
     mockRepo = MockEphemeralProxyRepository();
     mockBuilder = MockSingBoxConfigBuilder();
 
-    when(() => mockRepo.isVpnActive).thenAnswer((_) async => false);
     when(() => mockRepo.applyConfig(configJson: any(named: 'configJson')))
         .thenAnswer((_) async {});
     when(() => mockRepo.stop()).thenAnswer((_) async {});
@@ -58,35 +63,44 @@ void main() {
       () => mockBuilder.buildBatchUrlTestProbeConfig(
         any(),
         testUrl: any(named: 'testUrl'),
-        connectionSettings: any(named: 'connectionSettings'),
       ),
     ).thenReturn('{}');
     when(
       () => mockPinger.pingAll(any(), onResult: any(named: 'onResult')),
     ).thenAnswer((invocation) async {
+      final servers = invocation.positionalArguments[0] as List<Server>;
       final onResult = invocation.namedArguments[#onResult]
           as void Function(String, int?)?;
-      onResult?.call('s1', 42);
-      return <String, int?>{'s1': 42};
+      final results = <String, int?>{};
+      for (final s in servers) {
+        final latency = s.id == 'dead' ? null : 42;
+        results[s.id] = latency;
+        onResult?.call(s.id, latency);
+      }
+      return results;
     });
 
     tester = ServerLatencyTester(mockPinger, mockRepo, mockBuilder);
   });
 
-  test('runs one applyConfig, one measureAllUrlTestDelays, one stop', () async {
+  test('runs batch urltest only for alive TCP nodes', () async {
     final result = await tester.pingAll(
-      [server],
+      [server, deadServer],
       PingTarget.telegram,
-      connectionSettings: const ConnectionSettings(),
       devSettings: DevSettings.defaults,
     );
 
     expect(result.nodePings['s1'], 42);
+    expect(result.nodePings['dead'], isNull);
     expect(result.targetPings['s1'], 120);
-    expect(result.targetSkippedDueToVpn, isFalse);
+    expect(result.targetPings['dead'], isNull);
 
-    verify(() => mockRepo.applyConfig(configJson: any(named: 'configJson')))
-        .called(1);
+    verify(
+      () => mockBuilder.buildBatchUrlTestProbeConfig(
+        [server],
+        testUrl: any(named: 'testUrl'),
+      ),
+    ).called(1);
     verify(
       () => mockRepo.measureAllUrlTestDelays(
         groupTag: AppConstants.urlTestGroupTag,
@@ -97,19 +111,38 @@ void main() {
     verify(() => mockRepo.stop()).called(1);
   });
 
-  test('skips target batch when VPN is active', () async {
-    when(() => mockRepo.isVpnActive).thenAnswer((_) async => true);
+  test('skips ephemeral when all TCP pings fail', () async {
+    when(
+      () => mockPinger.pingAll(any(), onResult: any(named: 'onResult')),
+    ).thenAnswer((invocation) async {
+      final onResult = invocation.namedArguments[#onResult]
+          as void Function(String, int?)?;
+      onResult?.call('s1', null);
+      return <String, int?>{'s1': null};
+    });
 
     final result = await tester.pingAll(
       [server],
       PingTarget.telegram,
-      connectionSettings: const ConnectionSettings(),
       devSettings: DevSettings.defaults,
+    );
+
+    expect(result.targetPings['s1'], isNull);
+    verifyNever(
+      () => mockRepo.applyConfig(configJson: any(named: 'configJson')),
+    );
+  });
+
+  test('stops when isCancelled returns true after TCP', () async {
+    final result = await tester.pingAll(
+      [server],
+      PingTarget.telegram,
+      devSettings: DevSettings.defaults,
+      isCancelled: () => true,
     );
 
     expect(result.nodePings['s1'], 42);
     expect(result.targetPings, isEmpty);
-    expect(result.targetSkippedDueToVpn, isTrue);
     verifyNever(
       () => mockRepo.applyConfig(configJson: any(named: 'configJson')),
     );

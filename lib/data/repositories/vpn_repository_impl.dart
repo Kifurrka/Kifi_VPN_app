@@ -1,5 +1,4 @@
 import 'dart:developer' as dev;
-import 'package:vless_vpn_app/domain/usecases/get_connection_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/get_split_tunnel_config.dart';
 import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
 import 'package:vless_vpn_app/data/datasources/singbox_platform_datasource.dart';
@@ -14,13 +13,11 @@ class VpnRepositoryImpl implements VpnRepository {
   final SingBoxPlatformDatasource _datasource;
   final SingBoxConfigBuilder _configBuilder;
   final GetSplitTunnelConfig _getSplitTunnelConfig;
-  final GetConnectionSettings _getConnectionSettings;
 
   const VpnRepositoryImpl(
     this._datasource,
     this._configBuilder,
     this._getSplitTunnelConfig,
-    this._getConnectionSettings,
   );
 
   @override
@@ -42,10 +39,6 @@ class VpnRepositoryImpl implements VpnRepository {
 
     _log('Resolved splitMode=$splitMode');
 
-    final connectionSettings = await _getConnectionSettings();
-    _log('Anti-DPI: mtu=${connectionSettings.mtu}'
-        ' fragment=${connectionSettings.fragmentEnabled}');
-
     final config = _configBuilder.build(
       server,
       splitMode: splitMode,
@@ -53,7 +46,6 @@ class VpnRepositoryImpl implements VpnRepository {
           splitTunnelConfig.mode == SplitTunnelMode.includeApps ? enabledPackages : [],
       disallowedApps:
           splitTunnelConfig.mode == SplitTunnelMode.excludeApps ? enabledPackages : [],
-      connectionSettings: connectionSettings,
     );
     _log('Built sing-box config (${config.length} chars):\n$config');
 
@@ -113,7 +105,6 @@ class VpnRepositoryImpl implements VpnRepository {
       SplitTunnelMode.excludeApps when enabledPackages.isNotEmpty => 'exclude',
       _ => 'none',
     };
-    final connectionSettings = await _getConnectionSettings();
     final config = _configBuilder.build(
       server,
       splitMode: splitMode,
@@ -121,7 +112,6 @@ class VpnRepositoryImpl implements VpnRepository {
           splitTunnelConfig.mode == SplitTunnelMode.includeApps ? enabledPackages : [],
       disallowedApps:
           splitTunnelConfig.mode == SplitTunnelMode.excludeApps ? enabledPackages : [],
-      connectionSettings: connectionSettings,
     );
     _log('Built reload config (${config.length} chars)');
     try {

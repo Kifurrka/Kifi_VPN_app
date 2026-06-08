@@ -10,6 +10,7 @@ import 'package:vless_vpn_app/domain/usecases/connect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/disconnect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/get_vpn_status.dart';
 import 'package:vless_vpn_app/domain/usecases/get_vpn_status_stream.dart';
+import 'package:vless_vpn_app/domain/usecases/get_vpn_traffic_stream.dart';
 import 'package:vless_vpn_app/domain/usecases/reload_vpn.dart';
 
 part 'vpn_connection_event.dart';
@@ -23,9 +24,11 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
   final ReloadVpn reloadVpn;
   final GetVpnStatus getVpnStatus;
   final GetVpnStatusStream getVpnStatusStream;
+  final GetVpnTrafficStream getVpnTrafficStream;
   final ServerRepository serverRepository;
 
   StreamSubscription<VpnStatus>? _statusSubscription;
+  StreamSubscription<({int upload, int download})>? _trafficSubscription;
   Timer? _durationTimer;
   Duration _elapsed = Duration.zero;
 
@@ -35,6 +38,7 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
     required this.reloadVpn,
     required this.getVpnStatus,
     required this.getVpnStatusStream,
+    required this.getVpnTrafficStream,
     required this.serverRepository,
   }) : super(VpnConnectionState.initial()) {
     on<VpnConnectRequested>(_onConnectRequested);
@@ -44,8 +48,9 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
     on<VpnTrafficUpdated>(_onTrafficUpdated);
     on<VpnTimerTicked>(_onTimerTicked);
 
-    _log('VpnConnectionBloc created — subscribing to status stream');
+    _log('VpnConnectionBloc created — subscribing to status & traffic streams');
     _subscribeToStatus();
+    _subscribeToTraffic();
   }
 
   void _subscribeToStatus() {
@@ -61,6 +66,20 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
       onDone: () => _log('Status stream closed (onDone)'),
     );
     _log('Status stream subscription active');
+  }
+
+  void _subscribeToTraffic() {
+    _trafficSubscription?.cancel();
+    _trafficSubscription = getVpnTrafficStream().listen(
+      (stats) {
+        add(VpnTrafficUpdated(upload: stats.upload, download: stats.download));
+      },
+      onError: (Object e, StackTrace st) {
+        _logError('Traffic stream ERROR: $e\n$st');
+      },
+      onDone: () => _log('Traffic stream closed (onDone)'),
+    );
+    _log('Traffic stream subscription active');
   }
 
   Future<void> _onConnectRequested(
@@ -226,10 +245,17 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
       _logError('VPN error state: ${event.vpnStatus.errorMessage}');
     }
 
+    final disconnected =
+        event.vpnStatus.isDisconnected && !event.vpnStatus.isConnecting;
+
     emit(state.copyWith(
       vpnStatus: event.vpnStatus,
       clearError: event.vpnStatus.isConnected,
-      connectedDuration: event.vpnStatus.isDisconnected ? Duration.zero : null,
+      connectedDuration: disconnected ? Duration.zero : null,
+      uploadBytesPerSec: disconnected ? 0 : null,
+      downloadBytesPerSec: disconnected ? 0 : null,
+      totalUploadBytes: disconnected ? 0 : null,
+      totalDownloadBytes: disconnected ? 0 : null,
     ));
   }
 
@@ -237,9 +263,13 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
     VpnTrafficUpdated event,
     Emitter<VpnConnectionState> emit,
   ) {
+    if (!state.isConnected) return;
+
     emit(state.copyWith(
       uploadBytesPerSec: event.upload,
       downloadBytesPerSec: event.download,
+      totalUploadBytes: state.totalUploadBytes + event.upload,
+      totalDownloadBytes: state.totalDownloadBytes + event.download,
     ));
   }
 
@@ -268,6 +298,7 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
   Future<void> close() {
     _log('VpnConnectionBloc closing');
     _statusSubscription?.cancel();
+    _trafficSubscription?.cancel();
     _durationTimer?.cancel();
     return super.close();
   }

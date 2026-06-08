@@ -6,6 +6,7 @@ import 'package:vless_vpn_app/data/models/server_model.dart';
 import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
+import 'package:vless_vpn_app/domain/entities/ping_thresholds.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 
@@ -32,6 +33,8 @@ abstract class ServerLocalDatasource {
   Future<void> saveDevSettings(DevSettings settings);
   Future<bool> isDevSettingsUnlocked();
   Future<void> setDevSettingsUnlocked(bool value);
+  Future<List<String>> getSubscriptionGroupOrder();
+  Future<void> saveSubscriptionGroupOrder(List<String> order);
 }
 
 class ServerLocalDatasourceImpl implements ServerLocalDatasource {
@@ -201,11 +204,23 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
         _settingsBox.get(AppConstants.devSettingsCustomPingUrlKey) as String?;
     final timeout =
         _settingsBox.get(AppConstants.devSettingsUrlTestTimeoutKey) as int?;
+    final autoPing = _settingsBox
+        .get(AppConstants.devSettingsAutoPingOnStartupKey) as bool?;
+    final greenMax =
+        _settingsBox.get(AppConstants.devSettingsPingGreenMaxKey) as int?;
+    final yellowMax =
+        _settingsBox.get(AppConstants.devSettingsPingYellowMaxKey) as int?;
+    final pingThresholds = PingThresholds(
+      greenMaxMs: greenMax ?? PingThresholds.defaults.greenMaxMs,
+      yellowMaxMs: yellowMax ?? PingThresholds.defaults.yellowMaxMs,
+    ).normalized();
 
     return DevSettings(
       pingTarget: pingTarget,
       customPingUrl: customUrl,
       urlTestTimeoutSec: timeout ?? DevSettings.defaults.urlTestTimeoutSec,
+      autoPingOnStartup: autoPing ?? DevSettings.defaults.autoPingOnStartup,
+      pingThresholds: pingThresholds,
     );
   }
 
@@ -225,6 +240,19 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
       AppConstants.devSettingsUrlTestTimeoutKey,
       settings.urlTestTimeoutSec,
     );
+    await _settingsBox.put(
+      AppConstants.devSettingsAutoPingOnStartupKey,
+      settings.autoPingOnStartup,
+    );
+    final thresholds = settings.pingThresholds.normalized();
+    await _settingsBox.put(
+      AppConstants.devSettingsPingGreenMaxKey,
+      thresholds.greenMaxMs,
+    );
+    await _settingsBox.put(
+      AppConstants.devSettingsPingYellowMaxKey,
+      thresholds.yellowMaxMs,
+    );
   }
 
   @override
@@ -234,4 +262,16 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
   @override
   Future<void> setDevSettingsUnlocked(bool value) async =>
       _settingsBox.put(AppConstants.devSettingsUnlockedKey, value);
+
+  @override
+  Future<List<String>> getSubscriptionGroupOrder() async {
+    final raw = _settingsBox.get(AppConstants.subscriptionGroupOrderKey);
+    if (raw is! List) return [];
+    return raw.whereType<String>().toList();
+  }
+
+  @override
+  Future<void> saveSubscriptionGroupOrder(List<String> order) async {
+    await _settingsBox.put(AppConstants.subscriptionGroupOrderKey, order);
+  }
 }

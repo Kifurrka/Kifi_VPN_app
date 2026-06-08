@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
+import 'package:vless_vpn_app/domain/entities/ping_thresholds.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/presentation/widgets/latency_badge.dart';
 
@@ -23,6 +24,7 @@ class ServerTile extends StatelessWidget {
   final bool isTargetPinging;
   final bool hasTargetPingResult;
   final PingTarget pingTarget;
+  final PingThresholds pingThresholds;
 
   const ServerTile({
     super.key,
@@ -37,11 +39,13 @@ class ServerTile extends StatelessWidget {
     this.isTargetPinging = false,
     this.hasTargetPingResult = false,
     this.pingTarget = PingTarget.defaultTarget,
+    this.pingThresholds = PingThresholds.defaults,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final selectedColor = AppColors.accent;
 
     return Dismissible(
       key: Key(server.id),
@@ -49,7 +53,7 @@ class ServerTile extends StatelessWidget {
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
-        margin: const EdgeInsets.symmetric(vertical: 4),
+        margin: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
           color: AppColors.disconnected.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -71,131 +75,169 @@ class ServerTile extends StatelessWidget {
       ),
       confirmDismiss: (_) async => true,
       onDismissed: (_) => onDelete(),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          child: Ink(
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.primary.withValues(alpha: 0.12)
-                  : colors.card,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                color: isSelected ? AppColors.primary : colors.border,
-                width: isSelected ? 1.5 : 1,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? selectedColor.withValues(alpha: 0.12)
+                    : colors.card,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(
+                  color: isSelected ? selectedColor : colors.border,
+                  width: isSelected ? 1.5 : 1,
+                ),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: selectedColor.withValues(alpha: 0.12),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
               ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary.withValues(alpha: 0.18)
-                          : colors.border.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      Icons.lan_rounded,
-                      color:
-                          isSelected ? AppColors.primary : colors.textSecondary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          server.name,
-                          style: AppTypography.heading(
-                            '',
-                            color: colors.textPrimary,
-                            size: 14,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Icon(
+                          Icons.lan_rounded,
+                          color: isSelected
+                              ? selectedColor
+                              : colors.textSecondary,
+                          size: 16,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${server.address}:${server.port}',
-                          style: AppTypography.mono(
-                            '',
-                            color: colors.textSecondary,
-                            size: 11,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            _Tag(
-                              server.isVmess ? 'VMESS' : 'VLESS',
-                              colors,
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            server.name,
+                            style: AppTypography.heading(
+                              '',
+                              color: colors.textPrimary,
+                              size: 15,
                             ),
-                            if (server.security.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              _Tag(server.security.toUpperCase(), colors),
-                            ],
-                            const SizedBox(width: 6),
-                            _Tag(server.network.toUpperCase(), colors),
-                          ],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      LatencyBadge(
-                        isPinging: isPinging,
-                        hasResult: hasPingResult,
-                        latencyMs: latencyMs,
-                        prefix: 'Node',
-                      ),
-                      if (hasTargetPingResult || isTargetPinging) ...[
-                        const SizedBox(height: 4),
-                        LatencyBadge(
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${server.address}:${server.port}',
+                            style: AppTypography.mono(
+                              '',
+                              color: colors.textSecondary,
+                              size: 11,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _PingBadge(
+                          isPinging: isPinging,
+                          hasResult: hasPingResult,
+                          latencyMs: latencyMs,
+                          prefix: 'Node',
+                          icon: Icons.lan_outlined,
+                          thresholds: pingThresholds,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _ProtocolTags(server: server, colors: colors),
+                        ),
+                        const SizedBox(width: 6),
+                        _PingBadge(
                           isPinging: isTargetPinging,
                           hasResult: hasTargetPingResult,
                           latencyMs: targetLatencyMs,
                           prefix: pingTarget.shortLabel,
                           icon: pingTarget.icon,
+                          thresholds: pingThresholds,
                         ),
                       ],
-                    ],
-                  ),
-                  if (isSelected) ...[
-                    const SizedBox(width: 8),
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.accent,
-                      size: 22,
                     ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProtocolTags extends StatelessWidget {
+  final Server server;
+  final AppThemeColors colors;
+
+  const _ProtocolTags({required this.server, required this.colors});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 4,
+      runSpacing: 2,
+      children: [
+        _Tag(server.isVmess ? 'VMESS' : 'VLESS', colors),
+        if (server.security.isNotEmpty)
+          _Tag(server.security.toUpperCase(), colors),
+        _Tag(server.network.toUpperCase(), colors),
+      ],
+    );
+  }
+}
+
+class _PingBadge extends StatelessWidget {
+  final bool isPinging;
+  final bool hasResult;
+  final int? latencyMs;
+  final String prefix;
+  final IconData icon;
+  final PingThresholds thresholds;
+
+  const _PingBadge({
+    required this.isPinging,
+    required this.hasResult,
+    required this.latencyMs,
+    required this.prefix,
+    required this.icon,
+    required this.thresholds,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LatencyBadge(
+      isPinging: isPinging,
+      hasResult: hasResult,
+      latencyMs: latencyMs,
+      prefix: prefix,
+      icon: icon,
+      showPlaceholder: true,
+      fontSize: 11,
+      thresholds: thresholds,
     );
   }
 }

@@ -4,7 +4,6 @@ import 'dart:math';
 
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/platform/platform_utils.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 
 /// Builds sing-box JSON for a single selected VLESS or VMess outbound.
@@ -40,7 +39,6 @@ class SingBoxConfigBuilder {
     String splitMode = 'none',
     List<String> allowedApps = const [],
     List<String> disallowedApps = const [],
-    ConnectionSettings connectionSettings = const ConnectionSettings(),
   }) {
     final isDesktop = isDesktopVpn;
     final proxyTag = _proxyTagFor(server);
@@ -53,10 +51,9 @@ class SingBoxConfigBuilder {
         disallowedApps,
         proxyTag: proxyTag,
       ),
-      'inbounds': _buildInbounds(isDesktop, connectionSettings),
+      'inbounds': _buildInbounds(isDesktop),
       'outbounds': _buildOutbounds(
         server,
-        connectionSettings,
         proxyTag: proxyTag,
       ),
       'route': _buildRoute(
@@ -77,13 +74,10 @@ class SingBoxConfigBuilder {
   String buildBatchUrlTestProbeConfig(
     List<Server> servers, {
     required String testUrl,
-    ConnectionSettings connectionSettings = const ConnectionSettings(),
   }) {
     final proxyTags = servers.map(proxyOutboundTag).toList();
     final outbounds = <Map<String, dynamic>>[
-      ...servers.map(
-        (s) => _buildProxyOutbound(s, connectionSettings),
-      ),
+      ...servers.map(_buildProxyOutbound),
       {
         'type': 'urltest',
         'tag': urlTestGroupTag,
@@ -122,15 +116,12 @@ class SingBoxConfigBuilder {
 
   static String proxyOutboundTag(Server server) => 'node-${server.id}';
 
-  Map<String, dynamic> _buildProxyOutbound(
-    Server server,
-    ConnectionSettings settings,
-  ) {
+  Map<String, dynamic> _buildProxyOutbound(Server server) {
     final tag = proxyOutboundTag(server);
     if (server.isVmess) {
       return _buildVmessOutbound(server, tag: tag);
     }
-    return _buildVlessOutbound(server, settings, tag: tag);
+    return _buildVlessOutbound(server, tag: tag);
   }
 
   /// Lightweight probe DNS: Google DoH over direct (no fakeip, no per-node remote).
@@ -208,18 +199,14 @@ class SingBoxConfigBuilder {
     return dns;
   }
 
-  List<Map<String, dynamic>> _buildInbounds(
-    bool isDesktop,
-    ConnectionSettings settings,
-  ) {
-    final mtu = settings.mtu > 0 ? settings.mtu : AppConstants.tunMtu;
+  List<Map<String, dynamic>> _buildInbounds(bool isDesktop) {
     return [
       {
         'type': 'tun',
         'tag': 'tun-in',
         'inet4_address': AppConstants.tunAddress,
         'inet6_address': AppConstants.tunAddress6,
-        'mtu': mtu,
+        'mtu': AppConstants.tunMtu,
         'auto_route': true,
         'strict_route': true,
         'stack': isDesktop ? 'mixed' : 'gvisor',
@@ -230,8 +217,7 @@ class SingBoxConfigBuilder {
   }
 
   List<Map<String, dynamic>> _buildOutbounds(
-    Server server,
-    ConnectionSettings settings, {
+    Server server, {
     required String proxyTag,
   }) {
     final utility = [
@@ -248,14 +234,13 @@ class SingBoxConfigBuilder {
     }
 
     return [
-      _buildVlessOutbound(server, settings, tag: proxyTag),
+      _buildVlessOutbound(server, tag: proxyTag),
       ...utility,
     ];
   }
 
   Map<String, dynamic> _buildVlessOutbound(
-    Server server,
-    ConnectionSettings settings, {
+    Server server, {
     required String tag,
   }) {
     final outbound = <String, dynamic>{
@@ -274,7 +259,7 @@ class SingBoxConfigBuilder {
     }
 
     if (server.security == 'reality' || server.security == 'tls') {
-      outbound['tls'] = _buildVlessTls(server, settings);
+      outbound['tls'] = _buildVlessTls(server);
     }
 
     final transport = _buildVlessTransport(server);
@@ -349,10 +334,7 @@ class SingBoxConfigBuilder {
     }
   }
 
-  Map<String, dynamic> _buildVlessTls(
-    Server server,
-    ConnectionSettings settings,
-  ) {
+  Map<String, dynamic> _buildVlessTls(Server server) {
     final tls = <String, dynamic>{
       'enabled': true,
       'server_name': server.serverName,
@@ -372,11 +354,6 @@ class SingBoxConfigBuilder {
         'public_key': server.publicKey,
         'short_id': server.shortId,
       };
-    }
-
-    if (settings.fragmentEnabled) {
-      tls['fragment'] = true;
-      tls['record_fragment'] = false;
     }
 
     return tls;

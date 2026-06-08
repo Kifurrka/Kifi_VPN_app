@@ -67,6 +67,11 @@ abstract class AppStrings {
   String get pingTargetLabel;
   String get pingTargetTelegram;
   String get pingTargetGoogle;
+  String get pingThresholdLabel;
+  String pingThresholdSubtitle(int greenMax, int yellowMax);
+  String get pingThresholdGreenLegend;
+  String get pingThresholdYellowLegend;
+  String get pingThresholdRedLegend;
   String get targetPingSkippedVpn;
   String get pinging;
   String get noNodesTitle;
@@ -87,6 +92,7 @@ abstract class AppStrings {
   String serverCount(int count);
   String get retry;
   String get deleteSubscription;
+  String get moveSubscriptionToTop;
   String get deleteSubscriptionConfirm;
   String deleteGroupConfirm(int count);
   String get deleteDirectLinks;
@@ -112,12 +118,9 @@ abstract class AppStrings {
   String get appearanceSection;
   String get theme;
   String get language;
-  String get connectionSection;
-  String get antiDpiSettings;
-  String get mtu;
-  String get mtuSubtitle;
-  String get fragment;
-  String get fragmentSubtitle;
+  String get pingSettingsSection;
+  String get autoPingOnStartup;
+  String get autoPingOnStartupSubtitle;
   String get pinEnabledApps;
   String get pinEnabledAppsSubtitle;
   String get subscriptionsSection;
@@ -125,9 +128,6 @@ abstract class AppStrings {
   String subscriptionRefreshIntervalLabel(int minutes);
   String get systemInfoSection;
   String get version;
-  String get engine;
-  String get protocol;
-
   // ── Dev settings ─────────────────────────────────────────────────────
   String get devSettingsTitle;
   String get devSettingsPingSection;
@@ -214,6 +214,17 @@ class AppStringsEn extends AppStrings {
   @override
   String get pingTargetGoogle => 'Google';
   @override
+  String get pingThresholdLabel => 'Latency colors';
+  @override
+  String pingThresholdSubtitle(int greenMax, int yellowMax) =>
+      'Green ≤${greenMax}ms · Yellow ≤${yellowMax}ms · Red >${yellowMax}ms';
+  @override
+  String get pingThresholdGreenLegend => 'Green';
+  @override
+  String get pingThresholdYellowLegend => 'Yellow';
+  @override
+  String get pingThresholdRedLegend => 'Red';
+  @override
   String get targetPingSkippedVpn =>
       'Target-site ping skipped while VPN is connected';
   @override
@@ -254,6 +265,8 @@ class AppStringsEn extends AppStrings {
   String get retry => 'Retry';
   @override
   String get deleteSubscription => 'Delete subscription';
+  @override
+  String get moveSubscriptionToTop => 'Move to top';
   @override
   String get deleteSubscriptionConfirm =>
       'Delete this subscription and all of its nodes?';
@@ -306,18 +319,12 @@ class AppStringsEn extends AppStrings {
   @override
   String get language => 'Language';
   @override
-  String get connectionSection => 'CONNECTION';
+  String get pingSettingsSection => 'PING';
   @override
-  String get antiDpiSettings => 'Anti-DPI Settings';
+  String get autoPingOnStartup => 'Auto-ping on launch';
   @override
-  String get mtu => 'MTU';
-  @override
-  String get mtuSubtitle => 'TUN interface MTU (default 1500)';
-  @override
-  String get fragment => 'Fragment';
-  @override
-  String get fragmentSubtitle =>
-      'Enable TLS ClientHello fragmentation (tls.fragment: true)';
+  String get autoPingOnStartupSubtitle =>
+      'Test all servers when the app starts';
   @override
   String get pinEnabledApps => 'Pin enabled apps on top';
   @override
@@ -342,10 +349,6 @@ class AppStringsEn extends AppStrings {
   String get systemInfoSection => 'SYSTEM INFO';
   @override
   String get version => 'Version';
-  @override
-  String get engine => 'Engine';
-  @override
-  String get protocol => 'Protocol';
 
   @override
   String get devSettingsTitle => 'Dev Settings';
@@ -461,6 +464,17 @@ class AppStringsRu extends AppStrings {
   @override
   String get pingTargetGoogle => 'Google';
   @override
+  String get pingThresholdLabel => 'Пороги пинга';
+  @override
+  String pingThresholdSubtitle(int greenMax, int yellowMax) =>
+      'Зелёный ≤${greenMax}мс · Жёлтый ≤${yellowMax}мс · Красный >${yellowMax}мс';
+  @override
+  String get pingThresholdGreenLegend => 'Зелёный';
+  @override
+  String get pingThresholdYellowLegend => 'Жёлтый';
+  @override
+  String get pingThresholdRedLegend => 'Красный';
+  @override
   String get targetPingSkippedVpn =>
       'Целевой пинг недоступен при активном соединении';
   @override
@@ -502,6 +516,8 @@ class AppStringsRu extends AppStrings {
   String get retry => 'Повторить';
   @override
   String get deleteSubscription => 'Удалить подписку';
+  @override
+  String get moveSubscriptionToTop => 'Переместить наверх';
   @override
   String get deleteSubscriptionConfirm =>
       'Удалить эту подписку и все её серверы?';
@@ -557,18 +573,12 @@ class AppStringsRu extends AppStrings {
   @override
   String get language => 'Язык';
   @override
-  String get connectionSection => 'СОЕДИНЕНИЕ';
+  String get pingSettingsSection => 'ПИНГ';
   @override
-  String get antiDpiSettings => 'Настройки Anti-DPI';
+  String get autoPingOnStartup => 'Авто-пинг при запуске';
   @override
-  String get mtu => 'MTU';
-  @override
-  String get mtuSubtitle => 'MTU TUN-интерфейса (по умолчанию 1500)';
-  @override
-  String get fragment => 'Фрагментация';
-  @override
-  String get fragmentSubtitle =>
-      'Фрагментация TLS ClientHello (tls.fragment: true)';
+  String get autoPingOnStartupSubtitle =>
+      'Проверять все серверы при старте приложения';
   @override
   String get pinEnabledApps => 'Закреплять выбранные сверху';
   @override
@@ -593,10 +603,6 @@ class AppStringsRu extends AppStrings {
   String get systemInfoSection => 'О СИСТЕМЕ';
   @override
   String get version => 'Версия';
-  @override
-  String get engine => 'Движок';
-  @override
-  String get protocol => 'Протокол';
 
   @override
   String get devSettingsTitle => 'Dev Settings';

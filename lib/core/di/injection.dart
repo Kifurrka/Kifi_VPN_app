@@ -28,14 +28,13 @@ import 'package:vless_vpn_app/domain/usecases/add_servers_from_subscription.dart
 import 'package:vless_vpn_app/domain/usecases/connect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/delete_server.dart';
 import 'package:vless_vpn_app/domain/usecases/disconnect_vpn.dart';
-import 'package:vless_vpn_app/domain/usecases/get_connection_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/get_dev_settings.dart';
-import 'package:vless_vpn_app/domain/usecases/set_connection_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/set_dev_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/get_servers.dart';
 import 'package:vless_vpn_app/domain/usecases/get_split_tunnel_config.dart';
 import 'package:vless_vpn_app/domain/usecases/get_vpn_status.dart';
 import 'package:vless_vpn_app/domain/usecases/get_vpn_status_stream.dart';
+import 'package:vless_vpn_app/domain/usecases/get_vpn_traffic_stream.dart';
 import 'package:vless_vpn_app/domain/usecases/reload_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/set_split_tunnel_config.dart';
 import 'package:vless_vpn_app/domain/usecases/update_subscription.dart';
@@ -108,14 +107,11 @@ Future<void> initDependencies() async {
   sl.registerFactory(() => GetDevSettings(sl<ServerRepository>()));
   sl.registerFactory(() => SetDevSettings(sl<ServerRepository>()));
   sl.registerFactory(() => GetSplitTunnelConfig(sl<ServerRepository>()));
-  sl.registerFactory(() => GetConnectionSettings(sl<ServerRepository>()));
-
   sl.registerLazySingleton<VpnRepository>(
     () => VpnRepositoryImpl(
       sl<SingBoxPlatformDatasource>(),
       sl<SingBoxConfigBuilder>(),
       sl<GetSplitTunnelConfig>(),
-      sl<GetConnectionSettings>(),
     ),
   );
 
@@ -124,6 +120,7 @@ Future<void> initDependencies() async {
   sl.registerFactory(() => ReloadVpn(sl<VpnRepository>()));
   sl.registerFactory(() => GetVpnStatus(sl<VpnRepository>()));
   sl.registerFactory(() => GetVpnStatusStream(sl<VpnRepository>()));
+  sl.registerFactory(() => GetVpnTrafficStream(sl<VpnRepository>()));
   sl.registerFactory(
     () => AddServerFromLink(
       sl<ServerRepository>(),
@@ -136,7 +133,6 @@ Future<void> initDependencies() async {
   );
   sl.registerFactory(() => DeleteServer(sl<ServerRepository>()));
   sl.registerFactory(() => SetSplitTunnelConfig(sl<ServerRepository>()));
-  sl.registerFactory(() => SetConnectionSettings(sl<ServerRepository>()));
   sl.registerFactory(
     () => UpdateSubscription(
       sl<ServerRepository>(),
@@ -152,6 +148,7 @@ Future<void> initDependencies() async {
       reloadVpn: sl<ReloadVpn>(),
       getVpnStatus: sl<GetVpnStatus>(),
       getVpnStatusStream: sl<GetVpnStatusStream>(),
+      getVpnTrafficStream: sl<GetVpnTrafficStream>(),
       serverRepository: sl<ServerRepository>(),
     ),
   );
@@ -165,8 +162,13 @@ Future<void> initDependencies() async {
       serverRepository: sl<ServerRepository>(),
       deepLinkService: sl<DeepLinkService>(),
       latencyTester: sl<ServerLatencyTester>(),
-      getConnectionSettings: sl<GetConnectionSettings>(),
       getDevSettings: sl<GetDevSettings>(),
+      setDevSettings: sl<SetDevSettings>(),
+      disconnectVpn: sl<DisconnectVpn>(),
+      connectVpn: sl<ConnectVpn>(),
+      getVpnStatus: sl<GetVpnStatus>(),
+      getSplitTunnelConfig: sl<GetSplitTunnelConfig>(),
+      ephemeralProxy: sl<EphemeralProxyRepository>(),
     ),
   );
   sl.registerFactory(

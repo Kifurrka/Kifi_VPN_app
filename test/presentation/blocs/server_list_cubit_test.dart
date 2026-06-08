@@ -3,17 +3,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
 import 'package:vless_vpn_app/core/utils/server_latency_tester.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
+import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
+import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
+import 'package:vless_vpn_app/domain/repositories/ephemeral_proxy_repository.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
 import 'package:vless_vpn_app/domain/usecases/add_server_from_link.dart';
 import 'package:vless_vpn_app/domain/usecases/add_servers_from_subscription.dart';
+import 'package:vless_vpn_app/domain/usecases/connect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/delete_server.dart';
-import 'package:vless_vpn_app/domain/usecases/get_connection_settings.dart';
+import 'package:vless_vpn_app/domain/usecases/disconnect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/get_dev_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/get_servers.dart';
+import 'package:vless_vpn_app/domain/usecases/get_split_tunnel_config.dart';
+import 'package:vless_vpn_app/domain/usecases/get_vpn_status.dart';
+import 'package:vless_vpn_app/domain/usecases/set_dev_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/update_subscription.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 
@@ -24,8 +30,14 @@ class MockDeleteServer extends Mock implements DeleteServer {}
 class MockUpdateSubscription extends Mock implements UpdateSubscription {}
 class MockServerRepository extends Mock implements ServerRepository {}
 class MockServerLatencyTester extends Mock implements ServerLatencyTester {}
-class MockGetConnectionSettings extends Mock implements GetConnectionSettings {}
 class MockGetDevSettings extends Mock implements GetDevSettings {}
+class MockSetDevSettings extends Mock implements SetDevSettings {}
+class MockDisconnectVpn extends Mock implements DisconnectVpn {}
+class MockConnectVpn extends Mock implements ConnectVpn {}
+class MockGetVpnStatus extends Mock implements GetVpnStatus {}
+class MockGetSplitTunnelConfig extends Mock implements GetSplitTunnelConfig {}
+class MockEphemeralProxyRepository extends Mock
+    implements EphemeralProxyRepository {}
 
 void main() {
   late MockGetServers mockGetServers;
@@ -35,8 +47,13 @@ void main() {
   late MockUpdateSubscription mockUpdateSubscription;
   late MockServerRepository mockRepo;
   late MockServerLatencyTester mockLatencyTester;
-  late MockGetConnectionSettings mockGetConnectionSettings;
   late MockGetDevSettings mockGetDevSettings;
+  late MockSetDevSettings mockSetDevSettings;
+  late MockDisconnectVpn mockDisconnectVpn;
+  late MockConnectVpn mockConnectVpn;
+  late MockGetVpnStatus mockGetVpnStatus;
+  late MockGetSplitTunnelConfig mockGetSplitTunnelConfig;
+  late MockEphemeralProxyRepository mockEphemeralProxy;
 
   final testServer = Server(
     id: 'id-1',
@@ -47,10 +64,11 @@ void main() {
   );
 
   setUpAll(() {
+    registerFallbackValue(testServer);
     registerFallbackValue(PingTarget.telegram);
     registerFallbackValue(<Server>[]);
-    registerFallbackValue(const ConnectionSettings());
     registerFallbackValue(DevSettings.defaults);
+    registerFallbackValue(const SplitTunnelConfig());
   });
 
   setUp(() {
@@ -61,13 +79,29 @@ void main() {
     mockUpdateSubscription = MockUpdateSubscription();
     mockRepo = MockServerRepository();
     mockLatencyTester = MockServerLatencyTester();
-    mockGetConnectionSettings = MockGetConnectionSettings();
     mockGetDevSettings = MockGetDevSettings();
+    mockSetDevSettings = MockSetDevSettings();
+    mockDisconnectVpn = MockDisconnectVpn();
+    mockConnectVpn = MockConnectVpn();
+    mockGetVpnStatus = MockGetVpnStatus();
+    mockGetSplitTunnelConfig = MockGetSplitTunnelConfig();
+    mockEphemeralProxy = MockEphemeralProxyRepository();
 
-    when(() => mockGetConnectionSettings())
-        .thenAnswer((_) async => const ConnectionSettings());
-    when(() => mockGetDevSettings())
-        .thenAnswer((_) async => DevSettings.defaults);
+    when(() => mockGetDevSettings()).thenAnswer(
+      (_) async => DevSettings.defaults.copyWith(autoPingOnStartup: false),
+    );
+    when(() => mockSetDevSettings(any())).thenAnswer((_) async {});
+    when(() => mockDisconnectVpn()).thenAnswer((_) async {});
+    when(() => mockConnectVpn(any(), any())).thenAnswer((_) async {});
+    when(() => mockGetVpnStatus())
+        .thenAnswer((_) async => VpnStatus.initial);
+    when(() => mockGetSplitTunnelConfig())
+        .thenAnswer((_) async => const SplitTunnelConfig());
+    when(() => mockEphemeralProxy.stop()).thenAnswer((_) async {});
+    when(() => mockRepo.getSubscriptionGroupOrder())
+        .thenAnswer((_) async => []);
+    when(() => mockRepo.saveSubscriptionGroupOrder(any()))
+        .thenAnswer((_) async {});
   });
 
   ServerListCubit buildCubit() => ServerListCubit(
@@ -79,8 +113,13 @@ void main() {
         serverRepository: mockRepo,
         deepLinkService: DeepLinkService(),
         latencyTester: mockLatencyTester,
-        getConnectionSettings: mockGetConnectionSettings,
         getDevSettings: mockGetDevSettings,
+        setDevSettings: mockSetDevSettings,
+        disconnectVpn: mockDisconnectVpn,
+        connectVpn: mockConnectVpn,
+        getVpnStatus: mockGetVpnStatus,
+        getSplitTunnelConfig: mockGetSplitTunnelConfig,
+        ephemeralProxy: mockEphemeralProxy,
       );
 
   group('ServerListCubit.loadServers', () {
@@ -140,8 +179,8 @@ void main() {
           () => mockLatencyTester.pingAll(
             any(),
             any(),
-            connectionSettings: any(named: 'connectionSettings'),
             devSettings: any(named: 'devSettings'),
+            isCancelled: any(named: 'isCancelled'),
             onNodeResult: any(named: 'onNodeResult'),
             onTargetResult: any(named: 'onTargetResult'),
           ),
@@ -155,7 +194,6 @@ void main() {
           return (
             nodePings: {'id-1': 42},
             targetPings: {'id-1': 120},
-            targetSkippedDueToVpn: false,
           );
         });
         return buildCubit();

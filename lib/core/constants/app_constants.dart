@@ -41,6 +41,7 @@ class AppConstants {
   static const String subscriptionUrlKey        = 'subscription_url';
   static const String subscriptionLastUpdateKey = 'subscription_last_update';
   static const String subscriptionRefreshIntervalKey = 'subscription_refresh_interval_min';
+  static const String subscriptionGroupOrderKey = 'subscription_group_order';
 
   // How old a subscription must be before auto-refresh triggers (in minutes)
   static const int subscriptionRefreshIntervalMin = 60;
@@ -61,6 +62,9 @@ class AppConstants {
   static const String devSettingsPingTargetKey = 'dev_ping_target';
   static const String devSettingsCustomPingUrlKey = 'dev_custom_ping_url';
   static const String devSettingsUrlTestTimeoutKey = 'dev_urltest_timeout_sec';
+  static const String devSettingsAutoPingOnStartupKey = 'auto_ping_on_startup';
+  static const String devSettingsPingGreenMaxKey = 'ping_green_max_ms';
+  static const String devSettingsPingYellowMaxKey = 'ping_yellow_max_ms';
   static const String devSettingsUnlockedKey = 'dev_settings_unlocked';
 
   /// sing-box urltest group tag for batch latency probes.

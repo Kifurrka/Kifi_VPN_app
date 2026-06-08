@@ -30,6 +30,11 @@ class ServerListLoaded extends ServerListState {
   /// Active urltest target (Telegram / Google).
   final PingTarget pingTarget;
 
+  /// User-defined order of subscription group ids (hosts).
+  final List<String> subscriptionGroupOrder;
+
+  final PingThresholds pingThresholds;
+
   const ServerListLoaded({
     required this.servers,
     this.selectedServerId,
@@ -38,6 +43,8 @@ class ServerListLoaded extends ServerListState {
     this.collapsedGroupIds = const {},
     this.targetSitePings = const {},
     this.pingTarget = PingTarget.defaultTarget,
+    this.subscriptionGroupOrder = const [],
+    this.pingThresholds = PingThresholds.defaults,
   });
 
   Server? get selectedServer =>
@@ -51,6 +58,8 @@ class ServerListLoaded extends ServerListState {
     Set<String>? collapsedGroupIds,
     Map<String, int?>? targetSitePings,
     PingTarget? pingTarget,
+    List<String>? subscriptionGroupOrder,
+    PingThresholds? pingThresholds,
   }) {
     return ServerListLoaded(
       servers: servers ?? this.servers,
@@ -60,6 +69,9 @@ class ServerListLoaded extends ServerListState {
       collapsedGroupIds: collapsedGroupIds ?? this.collapsedGroupIds,
       targetSitePings: targetSitePings ?? this.targetSitePings,
       pingTarget: pingTarget ?? this.pingTarget,
+      subscriptionGroupOrder:
+          subscriptionGroupOrder ?? this.subscriptionGroupOrder,
+      pingThresholds: pingThresholds ?? this.pingThresholds,
     );
   }
 
@@ -72,6 +84,8 @@ class ServerListLoaded extends ServerListState {
         collapsedGroupIds,
         targetSitePings,
         pingTarget,
+        subscriptionGroupOrder,
+        pingThresholds,
       ];
 }
 

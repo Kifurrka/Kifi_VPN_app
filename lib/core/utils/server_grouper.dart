@@ -17,7 +17,10 @@ class ServerGroup {
 class ServerGrouper {
   ServerGrouper._();
 
-  static List<ServerGroup> group(List<Server> servers) {
+  static List<ServerGroup> group(
+    List<Server> servers, {
+    List<String> groupOrder = const [],
+  }) {
     if (servers.isEmpty) return [];
 
     final buckets = <String, List<Server>>{};
@@ -45,13 +48,26 @@ class ServerGrouper {
       );
     }).toList();
 
-    groups.sort((a, b) {
-      if (a.id == 'direct') return 1;
-      if (b.id == 'direct') return -1;
-      return a.title.compareTo(b.title);
-    });
+    groups.sort((a, b) => _compareGroupOrder(a, b, groupOrder));
 
     return groups;
+  }
+
+  static int _compareGroupOrder(
+    ServerGroup a,
+    ServerGroup b,
+    List<String> groupOrder,
+  ) {
+    if (a.id == 'direct') return 1;
+    if (b.id == 'direct') return -1;
+
+    final ai = groupOrder.indexOf(a.id);
+    final bi = groupOrder.indexOf(b.id);
+    if (ai >= 0 && bi >= 0) return ai.compareTo(bi);
+    if (ai >= 0) return -1;
+    if (bi >= 0) return 1;
+
+    return (a.subtitle ?? a.id).compareTo(b.subtitle ?? b.id);
   }
 
   static String subscriptionGroupKey(String url) {

@@ -10,6 +10,14 @@ class ServerDeduplicator {
   static String identityKey(Server server) =>
       '${server.protocol}|${server.port}|${server.uuid}';
 
+  /// Aggressive IP-vs-domain dedup applies only to our k1f1 subscriptions.
+  static bool shouldDeduplicateForSubscription({
+    required String subscriptionUrl,
+    String? sourceGroup,
+  }) =>
+      subscriptionUrl.contains('k1f1.xyz') ||
+      (sourceGroup?.contains('k1f1.xyz') ?? false);
+
   static bool isIpAddress(String host) {
     try {
       InternetAddress(host);
