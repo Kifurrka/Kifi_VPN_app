@@ -1,3 +1,4 @@
+import 'package:vless_vpn_app/core/utils/server_deduplicator.dart';
 import 'package:vless_vpn_app/core/utils/server_grouper.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
@@ -13,7 +14,9 @@ class AddServersFromSubscription {
   /// Returns the list of added [Server]s.
   Future<List<Server>> call(String subscriptionUrl) async {
     final groupKey = ServerGrouper.subscriptionGroupKey(subscriptionUrl);
-    final servers = await _fetcher.fetch(subscriptionUrl);
+    final servers = ServerDeduplicator.deduplicateDomainOverIp(
+      await _fetcher.fetch(subscriptionUrl),
+    );
     for (final server in servers) {
       await _serverRepository.addServer(
         server.copyWith(sourceGroup: groupKey),

@@ -302,7 +302,13 @@ void main() {
       );
       final map = jsonDecode(json) as Map<String, dynamic>;
 
-      expect(map['inbounds'], isEmpty);
+      final inbounds = map['inbounds'] as List;
+      expect(inbounds, hasLength(1));
+      final probeInbound = inbounds.first as Map<String, dynamic>;
+      expect(probeInbound['type'], 'mixed');
+      expect(probeInbound['tag'], SingBoxConfigBuilder.probeCommandInboundTag);
+      expect(probeInbound['listen'], '127.0.0.1');
+      expect(probeInbound['listen_port'], SingBoxConfigBuilder.probeCommandInboundPort);
 
       final outbounds = map['outbounds'] as List;
       expect(outbounds.where((o) => o['type'] == 'vless').length, 3);
@@ -341,6 +347,49 @@ void main() {
       final urltest = outbounds.firstWhere((o) => o['type'] == 'urltest');
       expect(urltest['interval'], '1m');
       expect(urltest['idle_timeout'], '0m');
+    });
+
+    test('routes test domain through urltest with Google DoH DNS', () {
+      final servers = [
+        testServer,
+        testServer.copyWith(id: 'id-2', name: 'Node 2'),
+      ];
+      final testUrl = PingTarget.telegram.testUrl;
+      const testHost = 'api.telegram.org';
+
+      final json = builder.buildBatchUrlTestProbeConfig(
+        servers,
+        testUrl: testUrl,
+      );
+      final map = jsonDecode(json) as Map<String, dynamic>;
+
+      final routeRules = (map['route'] as Map)['rules'] as List;
+      expect(routeRules, hasLength(1));
+      expect((routeRules.first as Map)['domain'], [testHost]);
+      expect(
+        (routeRules.first as Map)['outbound'],
+        SingBoxConfigBuilder.urlTestGroupTag,
+      );
+
+      final dns = map['dns'] as Map<String, dynamic>;
+      final dnsServers = dns['servers'] as List;
+      expect(dnsServers, hasLength(1));
+
+      final remote = dnsServers.first as Map<String, dynamic>;
+      expect(remote['tag'], 'dns-remote');
+      expect(remote['address'], 'https://dns.google/dns-query');
+      expect(remote['detour'], 'direct');
+
+      expect(dns.containsKey('fakeip'), isFalse);
+      expect(dns.containsKey('rules'), isFalse);
+      expect(
+        dnsServers.where((s) => (s as Map)['address'] == 'fakeip'),
+        isEmpty,
+      );
+      expect(
+        dnsServers.where((s) => (s as Map)['address'] == 'remote'),
+        isEmpty,
+      );
     });
 
     test('vmess servers use vmess outbound tags in urltest group', () {

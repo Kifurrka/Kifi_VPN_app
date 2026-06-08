@@ -21,39 +21,71 @@ import com.hiddify.core.libbox.StringIterator
 import com.hiddify.core.libbox.SystemProxyStatus
 import com.hiddify.core.libbox.TunOptions
 import com.hiddify.core.libbox.WIFIState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Isolated sing-box instance for batch urltest probes.
- * Config must have empty inbounds — no TUN, no mixed, no traffic capture.
+ *
+ * [CommandServer.start] must run once to bind command.sock; probe configs also
+ * include a loopback-only mixed inbound. Urltest is triggered via
+ * [Libbox.newStandaloneCommandClient]
+ * (in-process, no persistent socket subscription). Delays are polled through a
+ * short-lived group client with a connect timeout.
  */
 object SingBoxEphemeralProxy {
     private const val TAG = "SingBoxEphemeralProxy"
 
+    private const val PROBE_COMMAND_INBOUND_TAG = "probe-command"
+    private const val PROBE_COMMAND_INBOUND_PORT = 10001
+    private const val COMMAND_SOCK_NAME = "command.sock"
+    private const val SOCKET_WAIT_MS = 10_000L
+    private const val CONNECT_TIMEOUT_MS = 5_000L
+
     private val mutex = Mutex()
     private var commandServer: CommandServer? = null
+    private var commandServerStarted = false
     private var libboxReady = false
+    private var commandSocketDir: String? = null
 
     suspend fun applyConfig(context: Context, configJson: String): Boolean =
         mutex.withLock {
-            validateProbeConfig(configJson)
-            ensureLibboxSetup(context)
+            withContext(Dispatchers.IO) {
+                validateProbeConfig(configJson)
+                ensureLibboxSetup(context)
 
-            val server = commandServer ?: run {
-                val created = Libbox.newCommandServer(
-                    EphemeralCommandHandler,
-                    EphemeralPlatformInterface,
-                )
-                commandServer = created
-                created
+                val server = commandServer ?: run {
+                    val created = Libbox.newCommandServer(
+                        EphemeralCommandHandler,
+                        EphemeralPlatformInterface,
+                    )
+                    commandServer = created
+                    created
+                }
+
+                ensureCommandServerStarted(server)
+
+                server.startOrReloadService(configJson, OverrideOptions())
+
+                val basePath = commandSocketDir
+                    ?: throw IllegalStateException("Libbox base path not set")
+                if (!waitForCommandSocket(basePath, SOCKET_WAIT_MS)) {
+                    Log.w(TAG, "command.sock not ready after ${SOCKET_WAIT_MS}ms")
+                } else {
+                    Log.d(TAG, "command.sock ready")
+                }
+
+                Log.i(TAG, "applyConfig OK (${configJson.length} chars)")
+                true
             }
-
-            server.startOrReloadService(configJson, OverrideOptions())
-            Log.i(TAG, "applyConfig OK (${configJson.length} chars)")
-            true
         }
 
     suspend fun urlTestAllDelays(
@@ -61,72 +93,100 @@ object SingBoxEphemeralProxy {
         outboundTags: List<String>,
         timeoutMs: Long,
     ): Map<String, Int> = mutex.withLock {
-        val server = commandServer
-            ?: throw IllegalStateException("Ephemeral proxy not started")
-
-        val pending = outboundTags.toMutableSet()
-        val results = HashMap<String, Int>()
-        for (tag in outboundTags) {
-            results[tag] = -1
-        }
-
-        val handler = object : CommandClientHandler {
-            override fun clearLogs() {}
-
-            override fun connected() {
-                Log.d(TAG, "CommandClient connected")
+        withContext(Dispatchers.IO) {
+            if (commandServer == null) {
+                throw IllegalStateException("Ephemeral proxy not started")
             }
 
-            override fun disconnected(message: String?) {
-                Log.d(TAG, "CommandClient disconnected: $message")
+            val basePath = commandSocketDir
+                ?: throw IllegalStateException("Libbox base path not set")
+            if (!waitForCommandSocket(basePath, SOCKET_WAIT_MS)) {
+                throw IllegalStateException(
+                    "command.sock not found at $basePath/$COMMAND_SOCK_NAME",
+                )
             }
 
-            override fun initializeClashMode(modes: StringIterator?, current: String?) {}
+            val pending = outboundTags.toMutableSet()
+            val results = HashMap<String, Int>()
+            for (tag in outboundTags) {
+                results[tag] = -1
+            }
 
-            override fun setDefaultLogLevel(level: Int) {}
+            // In-process urltest trigger — same API Hiddify-core uses (no long-lived client).
+            val standalone = Libbox.newStandaloneCommandClient()
+            standalone.urlTest(groupTag)
+            Log.d(TAG, "StandaloneCommandClient.urlTest($groupTag) OK")
 
-            override fun updateClashMode(mode: String?) {}
+            val handler = object : CommandClientHandler {
+                override fun clearLogs() {}
 
-            override fun writeConnectionEvents(events: com.hiddify.core.libbox.ConnectionEvents?) {}
+                override fun connected() {
+                    Log.d(TAG, "Group client connected")
+                }
 
-            override fun writeGroups(groups: OutboundGroupIterator?) {
-                if (groups == null) return
-                while (groups.hasNext()) {
-                    val group = groups.next() ?: continue
-                    collectDelays(group, pending, results)
+                override fun disconnected(message: String?) {
+                    Log.d(TAG, "Group client disconnected: $message")
+                }
+
+                override fun initializeClashMode(modes: StringIterator?, current: String?) {}
+
+                override fun setDefaultLogLevel(level: Int) {}
+
+                override fun updateClashMode(mode: String?) {}
+
+                override fun writeConnectionEvents(
+                    events: com.hiddify.core.libbox.ConnectionEvents?,
+                ) {}
+
+                override fun writeGroups(groups: OutboundGroupIterator?) {
+                    if (groups == null) return
+                    while (groups.hasNext()) {
+                        val group = groups.next() ?: continue
+                        collectDelays(group, pending, results)
+                    }
+                }
+
+                override fun writeLogs(logs: com.hiddify.core.libbox.LogIterator?) {}
+
+                override fun writeStatus(status: com.hiddify.core.libbox.StatusMessage?) {}
+            }
+
+            val options = CommandClientOptions().apply {
+                addCommand(Libbox.CommandGroup)
+            }
+            val groupClient = Libbox.newCommandClient(handler, options)
+
+            try {
+                connectWithTimeout(groupClient, CONNECT_TIMEOUT_MS)
+
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (pending.isNotEmpty() && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(300)
+                }
+            } finally {
+                try {
+                    groupClient.disconnect()
+                } catch (e: Exception) {
+                    Log.w(TAG, "groupClient.disconnect: ${e.message}")
                 }
             }
 
-            override fun writeLogs(logs: com.hiddify.core.libbox.LogIterator?) {}
-
-            override fun writeStatus(status: com.hiddify.core.libbox.StatusMessage?) {}
-        }
-
-        val options = CommandClientOptions().apply {
-            addCommand(Libbox.CommandGroup)
-        }
-        val client = Libbox.newCommandClient(handler, options)
-
-        try {
-            client.connect()
-            client.urlTest(groupTag)
-
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (pending.isNotEmpty() && System.currentTimeMillis() < deadline) {
-                Thread.sleep(100)
+            if (pending.isNotEmpty()) {
+                Log.w(
+                    TAG,
+                    "urlTest timeout: ${pending.size} of ${outboundTags.size} outbounds pending",
+                )
             }
-        } finally {
-            try {
-                client.disconnect()
-            } catch (e: Exception) {
-                Log.w(TAG, "client.disconnect: ${e.message}")
-            }
-        }
 
-        results
+            results
+        }
     }
 
-    suspend fun stop() = mutex.withLock { stopInternal() }
+    suspend fun stop() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            stopInternal()
+        }
+    }
 
     private fun stopInternal() {
         try {
@@ -140,7 +200,49 @@ object SingBoxEphemeralProxy {
             Log.w(TAG, "close: ${e.message}")
         }
         commandServer = null
+        commandServerStarted = false
         Log.i(TAG, "stopped")
+    }
+
+    private fun ensureCommandServerStarted(server: CommandServer) {
+        if (commandServerStarted) return
+        server.start()
+        commandServerStarted = true
+        Log.i(TAG, "CommandServer.start() OK")
+    }
+
+    private fun connectWithTimeout(client: CommandClient, timeoutMs: Long) {
+        val latch = CountDownLatch(1)
+        var connectError: Exception? = null
+        val thread = Thread(
+            {
+                try {
+                    client.connect()
+                } catch (e: Exception) {
+                    connectError = e
+                } finally {
+                    latch.countDown()
+                }
+            },
+            "SingBoxEphemeralProxy-connect",
+        )
+        thread.start()
+        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            throw TimeoutException(
+                "CommandClient.connect() timed out after ${timeoutMs}ms",
+            )
+        }
+        connectError?.let { throw it }
+    }
+
+    private fun waitForCommandSocket(basePath: String, timeoutMs: Long): Boolean {
+        val sock = File(basePath, COMMAND_SOCK_NAME)
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (sock.exists()) return true
+            Thread.sleep(50)
+        }
+        return sock.exists()
     }
 
     private fun collectDelays(
@@ -163,15 +265,17 @@ object SingBoxEphemeralProxy {
 
     private fun ensureLibboxSetup(context: Context) {
         if (libboxReady) return
+        val basePath = context.filesDir.absolutePath
+        commandSocketDir = basePath
         val setupOpts = SetupOptions().apply {
-            setBasePath(context.filesDir.absolutePath)
-            setWorkingPath(context.filesDir.absolutePath)
+            setBasePath(basePath)
+            setWorkingPath(basePath)
             setTempPath(context.cacheDir.absolutePath)
             setFixAndroidStack(true)
         }
         Libbox.setup(setupOpts)
         libboxReady = true
-        Log.i(TAG, "Libbox.setup OK")
+        Log.i(TAG, "Libbox.setup OK basePath=$basePath")
     }
 
     private fun validateProbeConfig(configJson: String) {
@@ -182,10 +286,25 @@ object SingBoxEphemeralProxy {
         for (i in 0 until inbounds.length()) {
             val inbound = inbounds.optJSONObject(i) ?: continue
             val type = inbound.optString("type", "")
-            if (type == "tun" || type == "mixed") {
-                throw IllegalArgumentException(
-                    "Probe config must not contain $type inbound",
+            when (type) {
+                "tun" -> throw IllegalArgumentException(
+                    "Probe config must not contain tun inbound",
                 )
+                "mixed" -> {
+                    val tag = inbound.optString("tag", "")
+                    val listen = inbound.optString("listen", "")
+                    val port = inbound.optInt("listen_port", -1)
+                    val allowed =
+                        tag == PROBE_COMMAND_INBOUND_TAG &&
+                            listen == "127.0.0.1" &&
+                            port == PROBE_COMMAND_INBOUND_PORT
+                    if (!allowed) {
+                        throw IllegalArgumentException(
+                            "Probe config mixed inbound must be loopback " +
+                                "$PROBE_COMMAND_INBOUND_TAG:$PROBE_COMMAND_INBOUND_PORT",
+                        )
+                    }
+                }
             }
         }
     }

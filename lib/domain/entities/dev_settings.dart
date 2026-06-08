@@ -10,7 +10,7 @@ class DevSettings extends Equatable {
   const DevSettings({
     this.pingTarget = PingTarget.defaultTarget,
     this.customPingUrl,
-    this.urlTestTimeoutSec = 30,
+    this.urlTestTimeoutSec = 15,
   });
 
   static const DevSettings defaults = DevSettings();

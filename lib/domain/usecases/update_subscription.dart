@@ -1,3 +1,4 @@
+import 'package:vless_vpn_app/core/utils/server_deduplicator.dart';
 import 'package:vless_vpn_app/core/utils/server_grouper.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
@@ -30,19 +31,29 @@ class UpdateSubscription {
     final url = await _serverRepository.getSubscriptionUrl();
     if (url == null) return [];
 
-    final fresh    = await _fetcher.fetch(url);
-    final existing = await _serverRepository.getServers();
-    final changed  = <Server>[];
+    final fresh = ServerDeduplicator.deduplicateDomainOverIp(
+      await _fetcher.fetch(url),
+    );
+    var existing = await _serverRepository.getServers();
+    final changed = <Server>[];
     final groupKey = ServerGrouper.subscriptionGroupKey(url);
+
+    for (final duplicateId in ServerDeduplicator.findIpDuplicateIds(
+      existing,
+      fresh,
+    )) {
+      await _serverRepository.deleteServer(duplicateId);
+    }
+    existing = await _serverRepository.getServers();
 
     for (final newSrv in fresh) {
       final grouped = newSrv.copyWith(sourceGroup: groupKey);
-      // Match by (address, port, protocol) — stable identity per Marzban node.
+      // Match by (protocol, port, uuid) — stable identity per Marzban node.
       final match = existing.where(
         (e) =>
-            e.address == newSrv.address &&
+            e.protocol == newSrv.protocol &&
             e.port == newSrv.port &&
-            e.protocol == newSrv.protocol,
+            e.uuid == newSrv.uuid,
       ).firstOrNull;
 
       if (match == null) {

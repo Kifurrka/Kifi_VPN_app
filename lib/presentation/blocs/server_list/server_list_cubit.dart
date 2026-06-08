@@ -226,53 +226,68 @@ class ServerListCubit extends Cubit<ServerListState> {
     final nodePings = <String, int?>{};
     final targetPings = <String, int?>{};
 
-    final result = await latencyTester.pingAll(
-      current.servers,
-      pingTarget,
-      connectionSettings: connectionSettings,
-      devSettings: devSettings,
-      onNodeResult: (id, latency) {
-        nodePings[id] = latency;
-        final s = state;
-        if (s is ServerListLoaded) {
-          emit(s.copyWith(pings: Map<String, int?>.from(nodePings)));
-        }
-      },
-      onTargetResult: (id, latency) {
-        targetPings[id] = latency;
-        final s = state;
-        if (s is ServerListLoaded) {
-          emit(
-            s.copyWith(
-              targetSitePings: Map<String, int?>.from(targetPings),
-            ),
-          );
-        }
-      },
-    );
+    try {
+      final result = await latencyTester.pingAll(
+        current.servers,
+        pingTarget,
+        connectionSettings: connectionSettings,
+        devSettings: devSettings,
+        onNodeResult: (id, latency) {
+          nodePings[id] = latency;
+          final s = state;
+          if (s is ServerListLoaded) {
+            emit(s.copyWith(pings: Map<String, int?>.from(nodePings)));
+          }
+        },
+        onTargetResult: (id, latency) {
+          targetPings[id] = latency;
+          final s = state;
+          if (s is ServerListLoaded) {
+            emit(
+              s.copyWith(
+                targetSitePings: Map<String, int?>.from(targetPings),
+              ),
+            );
+          }
+        },
+      );
 
-    final s = state;
-    if (s is! ServerListLoaded) return result.targetSkippedDueToVpn;
+      final s = state;
+      if (s is! ServerListLoaded) return result.targetSkippedDueToVpn;
 
-    final sorted = [...s.servers]..sort((a, b) {
-        final pa = result.nodePings[a.id];
-        final pb = result.nodePings[b.id];
-        if (pa == null && pb == null) return 0;
-        if (pa == null) return 1;
-        if (pb == null) return -1;
-        return pa.compareTo(pb);
-      });
+      final sorted = [...s.servers]..sort((a, b) {
+          final pa = result.nodePings[a.id];
+          final pb = result.nodePings[b.id];
+          if (pa == null && pb == null) return 0;
+          if (pa == null) return 1;
+          if (pb == null) return -1;
+          return pa.compareTo(pb);
+        });
 
-    emit(
-      s.copyWith(
-        servers: sorted,
-        pings: result.nodePings,
-        targetSitePings: result.targetPings,
-        isPinging: false,
-      ),
-    );
+      emit(
+        s.copyWith(
+          servers: sorted,
+          pings: result.nodePings,
+          targetSitePings: result.targetPings,
+          isPinging: false,
+        ),
+      );
 
-    return result.targetSkippedDueToVpn;
+      return result.targetSkippedDueToVpn;
+    } catch (e, st) {
+      _log('pingAll failed: $e\n$st');
+      final s = state;
+      if (s is ServerListLoaded) {
+        emit(
+          s.copyWith(
+            pings: Map<String, int?>.from(nodePings),
+            targetSitePings: Map<String, int?>.from(targetPings),
+            isPinging: false,
+          ),
+        );
+      }
+      return false;
+    }
   }
 
   @override

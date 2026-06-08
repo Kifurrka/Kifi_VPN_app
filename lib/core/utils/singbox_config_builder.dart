@@ -16,6 +16,10 @@ class SingBoxConfigBuilder {
 
   static const String urlTestGroupTag = AppConstants.urlTestGroupTag;
 
+  /// Hidden loopback mixed inbound so libbox creates command.sock on Android.
+  static const String probeCommandInboundTag = 'probe-command';
+  static const int probeCommandInboundPort = 10001;
+
   static const String _dnsDirectTag = 'dns-direct';
   static const String _dnsRemoteTag = 'dns-remote';
   static const List<String> _bootstrapDomains = [
@@ -66,7 +70,10 @@ class SingBoxConfigBuilder {
     return jsonEncode(config);
   }
 
-  /// Batch urltest probe: all server outbounds + one urltest group, no inbounds.
+  /// Batch urltest probe: all server outbounds + one urltest group.
+  ///
+  /// Includes a loopback-only mixed inbound so the native command server
+  /// creates command.sock (required for urltest on Android).
   String buildBatchUrlTestProbeConfig(
     List<Server> servers, {
     required String testUrl,
@@ -90,12 +97,25 @@ class SingBoxConfigBuilder {
       {'type': 'dns', 'tag': 'dns-out'},
     ];
 
+    final testHost = Uri.parse(testUrl).host;
+    if (testHost.isEmpty) {
+      throw ArgumentError('Invalid testUrl: $testUrl');
+    }
+
     final config = {
       'log': {'level': 'warn', 'timestamp': true},
-      'dns': _buildDirectBootstrapDnsForServers(servers),
-      'inbounds': <Map<String, dynamic>>[],
+      'dns': _buildProbeDns(),
+      'inbounds': [_buildProbeCommandInbound()],
       'outbounds': outbounds,
-      'route': {'final': 'direct'},
+      'route': {
+        'rules': [
+          {
+            'domain': [testHost],
+            'outbound': urlTestGroupTag,
+          },
+        ],
+        'final': 'direct',
+      },
     };
     return jsonEncode(config);
   }
@@ -113,47 +133,23 @@ class SingBoxConfigBuilder {
     return _buildVlessOutbound(server, settings, tag: tag);
   }
 
-  /// Direct-only DNS for all unique server hostnames in a batch probe.
-  Map<String, dynamic> _buildDirectBootstrapDnsForServers(List<Server> servers) {
-    final rules = <Map<String, dynamic>>[
-      {
-        'domain': _bootstrapDomains,
-        'server': _dnsDirectTag,
-      },
-    ];
+  /// Lightweight probe DNS: Google DoH over direct (no fakeip, no per-node remote).
+  Map<String, dynamic> _buildProbeDns() => {
+        'servers': [
+          {
+            'tag': _dnsRemoteTag,
+            'address': 'https://dns.google/dns-query',
+            'detour': 'direct',
+          },
+        ],
+      };
 
-    for (final server in servers) {
-      if (!_isIpAddress(server.address)) {
-        rules.add({
-          'domain': [server.address],
-          'server': _dnsDirectTag,
-        });
-      }
-    }
-
-    return {
-      'servers': [
-        {
-          'tag': _dnsDirectTag,
-          'address': '1.1.1.1',
-          'detour': 'direct',
-        },
-      ],
-      'rules': rules,
-      'final': _dnsDirectTag,
-      'strategy': 'prefer_ipv4',
-      'independent_cache': true,
-    };
-  }
-
-  bool _isIpAddress(String host) {
-    try {
-      InternetAddress(host);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
+  Map<String, dynamic> _buildProbeCommandInbound() => {
+        'type': 'mixed',
+        'tag': probeCommandInboundTag,
+        'listen': '127.0.0.1',
+        'listen_port': probeCommandInboundPort,
+      };
 
   String proxyTagFor(Server server) {
     return server.isVmess ? vmessBackupTag : vlessPrimaryTag;
