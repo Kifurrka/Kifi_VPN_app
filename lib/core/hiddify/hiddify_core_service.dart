@@ -227,13 +227,14 @@ class HiddifyCoreService {
 
     final pending = outboundTags.toSet();
     final results = <String, int?>{for (final tag in outboundTags) tag: null};
+    final deadline = DateTime.now().add(timeout);
 
-    StreamSubscription<OutboundGroupList>? sub;
-
-    try {
-      final completer = Completer<void>();
-
-      sub = client.outboundsInfo(Empty()).listen((groups) {
+    while (pending.isNotEmpty && DateTime.now().isBefore(deadline)) {
+      try {
+        final groups = await client
+            .outboundsInfo(Empty())
+            .first
+            .timeout(const Duration(seconds: 2));
         for (final tag in outboundTags) {
           if (!pending.contains(tag)) continue;
           final delay = _findUrlTestDelay(groups, tag);
@@ -242,17 +243,12 @@ class HiddifyCoreService {
             pending.remove(tag);
           }
         }
-        if (pending.isEmpty && !completer.isCompleted) {
-          completer.complete();
-        }
-      });
-
-      await completer.future.timeout(
-        timeout,
-        onTimeout: () {},
-      );
-    } finally {
-      await sub?.cancel();
+      } catch (_) {
+        // Keep polling until timeout when a snapshot is not ready yet.
+      }
+      if (pending.isNotEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
     }
 
     return results;

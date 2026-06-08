@@ -462,7 +462,7 @@ class AppStringsRu extends AppStrings {
   String get pingTargetGoogle => 'Google';
   @override
   String get targetPingSkippedVpn =>
-      'Пинг до целевого сайта пропущен — VPN подключён';
+      'Целевой пинг недоступен при активном соединении';
   @override
   String get pinging => 'Проверка…';
   @override

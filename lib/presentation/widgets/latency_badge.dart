@@ -4,7 +4,7 @@ import 'package:vless_vpn_app/core/theme/app_theme.dart';
 Color latencyColor(int? latencyMs) {
   if (latencyMs == null) return AppColors.disconnected;
   if (latencyMs < 150) return AppColors.connected;
-  if (latencyMs < 400) return AppColors.connecting;
+  if (latencyMs < 350) return AppColors.connecting;
   return AppColors.disconnected;
 }
 
@@ -43,8 +43,9 @@ class LatencyBadge extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final label = latencyMs == null ? '—' : '${latencyMs}ms';
+    final label = latencyMs == null ? '—' : '$latencyMs ms';
     final color = latencyColor(latencyMs);
+    final text = prefix.isEmpty ? label : '$prefix: $label';
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -54,7 +55,7 @@ class LatencyBadge extends StatelessWidget {
           const SizedBox(width: 3),
         ],
         Text(
-          prefix.isEmpty ? label : '$prefix $label',
+          text,
           style: AppTypography.mono('', color: color, size: 10),
         ),
       ],

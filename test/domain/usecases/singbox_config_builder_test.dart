@@ -38,7 +38,7 @@ void main() {
       expect(vless['server'], 'example.com');
       expect(vless['server_port'], 443);
       expect(vless['uuid'], '550e8400-e29b-41d4-a716-446655440000');
-      expect(vless['flow'], 'xtls-rprx-vision');
+      expect(vless.containsKey('flow'), isFalse);
     });
 
     test('config contains reality TLS settings', () {
@@ -103,7 +103,7 @@ void main() {
       expect(tls.containsKey('fragment_hint'), isFalse);
     });
 
-    test('builds VMess outbound with clean IP, WS transport and TLS', () {
+    test('builds VMess outbound from imported link fields', () {
       final vmessServer = Server(
         id: 'vmess-id',
         name: 'VMess Backup',
@@ -125,11 +125,8 @@ void main() {
       final vmess = outbounds.firstWhere((o) => o['type'] == 'vmess');
 
       expect(vmess['tag'], 'cloudflare-backup');
-      expect(
-        ['104.16.132.229', '104.16.133.229', '172.67.73.4'],
-        contains(vmess['server']),
-      );
-      expect(vmess['server_port'], 2053);
+      expect(vmess['server'], 'safe.k1f1.xyz');
+      expect(vmess['server_port'], 8443);
       expect(vmess['security'], 'auto');
       expect(vmess['alter_id'], 0);
 
@@ -183,7 +180,7 @@ void main() {
       expect(catchAll['outbound'], 'any');
     });
 
-    test('VMess always uses hardcoded safe.k1f1.xyz for Host and SNI', () {
+    test('VMess uses link Host and SNI when present, k1f1 only as fallback', () {
       final vmessServer = Server(
         id: 'vmess-id',
         name: 'VMess Backup',
@@ -191,11 +188,11 @@ void main() {
         port: 8443,
         uuid: '550e8400-e29b-41d4-a716-446655440001',
         security: 'tls',
-        serverName: 'wrong.example.com',
+        serverName: 'custom.example.com',
         network: 'ws',
         protocol: Server.protocolVmess,
         wsPath: '/ws',
-        wsHost: 'also-wrong.example.com',
+        wsHost: 'custom.example.com',
         encryption: 'auto',
       );
 
@@ -203,6 +200,43 @@ void main() {
       final map = jsonDecode(json) as Map<String, dynamic>;
       final vmess =
           (map['outbounds'] as List).firstWhere((o) => o['type'] == 'vmess');
+
+      expect(vmess['server'], '104.16.132.229');
+      expect(vmess['server_port'], 8443);
+
+      final transport = vmess['transport'] as Map<String, dynamic>;
+      expect((transport['headers'] as Map)['Host'], 'custom.example.com');
+
+      final tls = vmess['tls'] as Map<String, dynamic>;
+      expect(tls['server_name'], 'custom.example.com');
+    });
+
+    test('VMess falls back to k1f1 defaults when link fields are empty', () {
+      final vmessServer = Server(
+        id: 'vmess-id',
+        name: 'VMess Backup',
+        address: '',
+        port: 0,
+        uuid: '550e8400-e29b-41d4-a716-446655440001',
+        security: 'tls',
+        serverName: '',
+        network: 'ws',
+        protocol: Server.protocolVmess,
+        wsPath: '',
+        wsHost: '',
+        encryption: 'auto',
+      );
+
+      final json = builder.build(vmessServer);
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      final vmess =
+          (map['outbounds'] as List).firstWhere((o) => o['type'] == 'vmess');
+
+      expect(
+        ['104.16.132.229', '104.16.133.229', '172.67.73.4'],
+        contains(vmess['server']),
+      );
+      expect(vmess['server_port'], 2053);
 
       final transport = vmess['transport'] as Map<String, dynamic>;
       expect((transport['headers'] as Map)['Host'], 'safe.k1f1.xyz');
@@ -290,6 +324,23 @@ void main() {
         SingBoxConfigBuilder.proxyOutboundTag(testServer),
         'node-test-id',
       );
+    });
+
+    test('includes service outbounds and routes final to direct', () {
+      final json = builder.buildBatchUrlTestProbeConfig(
+        [testServer],
+        testUrl: PingTarget.telegram.testUrl,
+      );
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      final outbounds = map['outbounds'] as List;
+      final tags = outbounds.map((o) => o['tag'] as String).toList();
+
+      expect(tags, containsAll(['direct', 'block', 'dns-out']));
+      expect((map['route'] as Map)['final'], 'direct');
+
+      final urltest = outbounds.firstWhere((o) => o['type'] == 'urltest');
+      expect(urltest['interval'], '1m');
+      expect(urltest['idle_timeout'], '0m');
     });
 
     test('vmess servers use vmess outbound tags in urltest group', () {

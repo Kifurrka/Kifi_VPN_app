@@ -57,13 +57,14 @@ class SubscriptionFetcher {
       for (final line in lines) {
         final trimmed = line.trim();
         try {
-          if (trimmed.startsWith('vless://')) {
+          final lower = trimmed.toLowerCase();
+          if (lower.startsWith('vless://')) {
             servers.add(_vlessParser.parse(trimmed));
-          } else if (trimmed.toLowerCase().startsWith('vmess://')) {
+          } else if (lower.startsWith('vmess://')) {
             servers.add(_vmessParser.parse(trimmed));
           }
-        } catch (_) {
-          // Skip individual malformed links
+        } catch (e) {
+          print('Failed to parse link: $e');
         }
       }
 

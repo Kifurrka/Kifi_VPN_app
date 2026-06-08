@@ -293,13 +293,13 @@ class SingBoxConfigBuilder {
     Server server, {
     required String tag,
   }) {
-    final cleanIp = _pickCloudflareCleanIp();
-
     final outbound = <String, dynamic>{
       'type': 'vmess',
       'tag': tag,
-      'server': cleanIp,
-      'server_port': _vmessCleanPort,
+      'server': server.address.isNotEmpty
+          ? server.address
+          : _pickCloudflareCleanIp(),
+      'server_port': server.port > 0 ? server.port : _vmessCleanPort,
       'uuid': server.uuid,
       'security': server.encryption.isNotEmpty ? server.encryption : 'auto',
       'alter_id': server.alterId,
@@ -311,7 +311,7 @@ class SingBoxConfigBuilder {
     }
 
     if (server.security == 'tls') {
-      outbound['tls'] = _buildVmessTls();
+      outbound['tls'] = _buildVmessTls(server);
     }
 
     return outbound;
@@ -342,7 +342,11 @@ class SingBoxConfigBuilder {
         return {
           'type': 'ws',
           'path': server.wsPath.isNotEmpty ? server.wsPath : '/',
-          'headers': {'Host': _vmessTransportHost},
+          'headers': {
+            'Host': server.wsHost.isNotEmpty
+                ? server.wsHost
+                : _vmessTransportHost,
+          },
         };
       default:
         return {};
@@ -382,10 +386,14 @@ class SingBoxConfigBuilder {
     return tls;
   }
 
-  Map<String, dynamic> _buildVmessTls() {
+  Map<String, dynamic> _buildVmessTls(Server server) {
+    final serverName = server.serverName.isNotEmpty
+        ? server.serverName
+        : (server.wsHost.isNotEmpty ? server.wsHost : _vmessTransportHost);
+
     return {
       'enabled': true,
-      'server_name': _vmessTransportHost,
+      'server_name': serverName,
       'insecure': false,
       'utls': {
         'enabled': false,

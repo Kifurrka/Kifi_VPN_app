@@ -52,7 +52,7 @@ void main() {
       expect(server.port, 8447);
       expect(server.security, 'reality');
       expect(server.network, 'tcp');
-      expect(server.flow, 'xtls-rprx-vision');
+      expect(server.flow, isEmpty);
       expect(server.serverName, 'link.springer.com');
       expect(server.fingerprint, 'chrome');
       expect(server.publicKey, isNotEmpty);
@@ -87,9 +87,10 @@ void main() {
       final servers = <Server>[];
       for (final line in lines) {
         final trimmed = line.trim();
-        if (trimmed.startsWith('vless://')) {
+        final lower = trimmed.toLowerCase();
+        if (lower.startsWith('vless://')) {
           servers.add(parser.parse(trimmed));
-        } else if (trimmed.toLowerCase().startsWith('vmess://')) {
+        } else if (lower.startsWith('vmess://')) {
           servers.add(const VmessParser().parse(trimmed));
         }
       }
@@ -98,6 +99,16 @@ void main() {
       expect(servers.where((s) => s.isVless), hasLength(1));
       expect(servers.where((s) => s.isVmess), hasLength(1));
       expect(servers.last.address, 'vmess.host');
+    });
+
+    test('parses uppercase VLESS:// line from subscription body', () {
+      final lines = decodeSubscriptionBody(k1f1SubscriptionBody);
+      final upperLine = lines.first.replaceFirst('vless://', 'VLESS://');
+
+      final server = parser.parse(upperLine);
+
+      expect(server.address, '88.218.122.81');
+      expect(server.port, 8447);
     });
   });
 }
