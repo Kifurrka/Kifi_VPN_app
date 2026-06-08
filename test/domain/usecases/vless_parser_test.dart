@@ -59,5 +59,29 @@ void main() {
       final deepLink = Uri.parse('vpnapp://add');
       expect(parser.extractVlessFromDeepLink(deepLink), isNull);
     });
+
+    test('parses Marzban Reality TCP link with short_id and fragment name', () {
+      const marzbanLink =
+          'vless://7dd5f351-d949-412a-9af2-630a37323595@88.218.122.81:8447'
+          '?security=reality&type=tcp&headerType=&path=&host='
+          '&sni=link.springer.com&fp=chrome'
+          '&pbk=S0CT2FtDjW_l0new8iQsWD_waVuhiyceEIDgGejy3io'
+          '&sid=1a2b3c4d#%E2%89%BD%DC%AB%E2%89%BC%20%28new%29%20%5BVLESS%20-%20tcp%5D';
+
+      final server = parser.parse(marzbanLink);
+
+      expect(server.uuid, '7dd5f351-d949-412a-9af2-630a37323595');
+      expect(server.address, '88.218.122.81');
+      expect(server.port, 8447);
+      expect(server.security, 'reality');
+      expect(server.network, 'tcp');
+      expect(server.serverName, 'link.springer.com');
+      expect(server.publicKey, 'S0CT2FtDjW_l0new8iQsWD_waVuhiyceEIDgGejy3io');
+      expect(server.shortId, '1a2b3c4d');
+      expect(server.flow, isEmpty);
+      expect(server.name, contains('new'));
+      expect(server.name, contains('VLESS'));
+    });
+
   });
 }

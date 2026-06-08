@@ -17,6 +17,7 @@ class VlessParser {
 
     try {
       final uri = Uri.parse(trimmed);
+      final params = _parseQueryParameters(trimmed);
 
       final userInfo = uri.userInfo;
       if (userInfo.isEmpty) {
@@ -29,14 +30,19 @@ class VlessParser {
         throw const InvalidLinkException('Missing host or port in vless link');
       }
 
-      final params = uri.queryParameters;
       final security = params['security'] ?? '';
 
       final name = uri.fragment.isNotEmpty
           ? Uri.decodeComponent(uri.fragment)
           : '$host:$port';
 
-      final network = params['type'] ?? 'tcp';
+      final network = _normalizeNetwork(params['type']);
+      final shortId = _normalizeShortId(params['sid']);
+      final flow = _normalizeFlow(
+        security: security,
+        network: network,
+        rawFlow: params['flow'],
+      );
 
       return Server(
         id: const Uuid().v4(),
@@ -45,25 +51,72 @@ class VlessParser {
         port: port,
         uuid: userInfo,
         protocol: Server.protocolVless,
-        // For gRPC transport, flow must be empty — xtls-rprx-vision is
-        // incompatible with gRPC and causes immediate connection failures.
-        flow: network == 'grpc' ? '' : (params['flow'] ?? ''),
+        flow: flow,
         security: security,
         publicKey: params['pbk'] ?? '',
-        // Marzban often emits `sid=#<name>` — the real short_id is empty and the
-        // display name lives in the URI fragment instead.
-        shortId: params['sid'] ?? '',
+        shortId: shortId,
         fingerprint: params['fp'] ?? 'chrome',
         serverName: params['sni'] ?? host,
         spiderX: params['spx'] ?? '',
         network: network,
-        serviceName: params['serviceName'] ?? '',
+        serviceName: params['serviceName'] ?? params['service_name'] ?? '',
       );
     } on InvalidLinkException {
       rethrow;
     } catch (e) {
       throw InvalidLinkException('Failed to parse vless link: $e');
     }
+  }
+
+
+  /// Marzban uses `type=tcp` for Reality; treat blank/missing as tcp.
+  String _normalizeNetwork(String? type) {
+    final value = (type ?? '').trim().toLowerCase();
+    if (value.isEmpty) return 'tcp';
+    return value;
+  }
+
+  /// Marzban puts the node name in `sid=#...` while the real short_id is empty.
+  String _normalizeShortId(String? sid) {
+    final value = (sid ?? '').trim();
+    if (value.isEmpty || value == '#') return '';
+    if (value.startsWith('#')) return '';
+    return value;
+  }
+
+  /// Vision flow is invalid for Reality and gRPC.
+  String _normalizeFlow({
+    required String security,
+    required String network,
+    required String? rawFlow,
+  }) {
+    if (network == 'grpc' || security == 'reality') return '';
+    return rawFlow ?? '';
+  }
+
+  /// Parses query string without treating embedded `#` as a URI fragment.
+  Map<String, String> _parseQueryParameters(String rawLink) {
+    final queryStart = rawLink.indexOf('?');
+    if (queryStart == -1) return {};
+
+    final hashIndex = rawLink.indexOf('#', queryStart);
+    final query = hashIndex == -1
+        ? rawLink.substring(queryStart + 1)
+        : rawLink.substring(queryStart + 1, hashIndex);
+
+    final params = <String, String>{};
+    for (final part in query.split('&')) {
+      if (part.isEmpty) continue;
+      final eq = part.indexOf('=');
+      if (eq == -1) {
+        params[Uri.decodeQueryComponent(part)] = '';
+      } else {
+        final key = Uri.decodeQueryComponent(part.substring(0, eq));
+        final value = Uri.decodeQueryComponent(part.substring(eq + 1));
+        params[key] = value;
+      }
+    }
+    return params;
   }
 
   /// Validates a deep link of the form:

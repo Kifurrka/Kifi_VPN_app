@@ -270,7 +270,10 @@ class SingBoxConfigBuilder {
       'uuid': server.uuid,
     };
 
-    if (server.flow.isNotEmpty && server.network != 'grpc') {
+    // Reality uses plain TCP; xtls-rprx-vision from Marzban links breaks the handshake.
+    if (server.flow.isNotEmpty &&
+        server.network != 'grpc' &&
+        server.security != 'reality') {
       outbound['flow'] = server.flow;
     }
 
