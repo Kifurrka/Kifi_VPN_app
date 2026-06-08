@@ -14,6 +14,16 @@ class VpnConnectRequested extends VpnConnectionEvent {
 
 class VpnDisconnectRequested extends VpnConnectionEvent {}
 
+class VpnSwitchServerRequested extends VpnConnectionEvent {
+  final Server server;
+  final SplitTunnelConfig splitTunnelConfig;
+
+  VpnSwitchServerRequested({
+    required this.server,
+    required this.splitTunnelConfig,
+  });
+}
+
 class VpnStatusUpdated extends VpnConnectionEvent {
   final VpnStatus vpnStatus;
   VpnStatusUpdated(this.vpnStatus);

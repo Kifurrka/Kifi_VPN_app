@@ -1,4 +1,5 @@
 import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
+import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 
@@ -36,6 +37,9 @@ abstract class ServerRepository {
   /// Records a successful subscription refresh timestamp.
   Future<void> saveSubscriptionLastUpdate(DateTime dt);
 
+  /// Clears the subscription last-update timestamp.
+  Future<void> clearSubscriptionLastUpdate();
+
   /// Returns the saved Anti-DPI / connection settings.
   Future<ConnectionSettings> getConnectionSettings();
 
@@ -47,4 +51,20 @@ abstract class ServerRepository {
 
   /// Persists the "pin enabled apps" preference.
   Future<void> savePinEnabledApps(bool value);
+
+  /// Subscription auto-refresh interval in minutes (0 = disabled).
+  Future<int> getSubscriptionRefreshIntervalMin();
+
+  /// Persists the subscription auto-refresh interval in minutes.
+  Future<void> saveSubscriptionRefreshIntervalMin(int minutes);
+
+  /// Developer settings for urltest probes.
+  Future<DevSettings> getDevSettings();
+
+  Future<void> saveDevSettings(DevSettings settings);
+
+  /// Whether the hidden Dev Settings screen is unlocked.
+  Future<bool> isDevSettingsUnlocked();
+
+  Future<void> setDevSettingsUnlocked(bool value);
 }

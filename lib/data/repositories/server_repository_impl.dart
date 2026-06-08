@@ -1,5 +1,6 @@
 import 'package:vless_vpn_app/data/datasources/server_local_datasource.dart';
 import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
+import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
@@ -45,6 +46,10 @@ class ServerRepositoryImpl implements ServerRepository {
       _localDatasource.saveSubscriptionLastUpdate(dt);
 
   @override
+  Future<void> clearSubscriptionLastUpdate() =>
+      _localDatasource.clearSubscriptionLastUpdate();
+
+  @override
   Future<ConnectionSettings> getConnectionSettings() =>
       _localDatasource.getConnectionSettings();
 
@@ -58,4 +63,27 @@ class ServerRepositoryImpl implements ServerRepository {
   @override
   Future<void> savePinEnabledApps(bool value) =>
       _localDatasource.savePinEnabledApps(value);
+
+  @override
+  Future<int> getSubscriptionRefreshIntervalMin() =>
+      _localDatasource.getSubscriptionRefreshIntervalMin();
+
+  @override
+  Future<void> saveSubscriptionRefreshIntervalMin(int minutes) =>
+      _localDatasource.saveSubscriptionRefreshIntervalMin(minutes);
+
+  @override
+  Future<DevSettings> getDevSettings() => _localDatasource.getDevSettings();
+
+  @override
+  Future<void> saveDevSettings(DevSettings settings) =>
+      _localDatasource.saveDevSettings(settings);
+
+  @override
+  Future<bool> isDevSettingsUnlocked() =>
+      _localDatasource.isDevSettingsUnlocked();
+
+  @override
+  Future<void> setDevSettingsUnlocked(bool value) =>
+      _localDatasource.setDevSettingsUnlocked(value);
 }

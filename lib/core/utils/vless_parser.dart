@@ -44,6 +44,7 @@ class VlessParser {
         address: host,
         port: port,
         uuid: userInfo,
+        protocol: Server.protocolVless,
         // For gRPC transport, flow must be empty — xtls-rprx-vision is
         // incompatible with gRPC and causes immediate connection failures.
         flow: network == 'grpc' ? '' : (params['flow'] ?? ''),

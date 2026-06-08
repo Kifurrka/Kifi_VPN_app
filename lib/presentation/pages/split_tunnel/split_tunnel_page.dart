@@ -29,9 +29,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
 
   Future<void> _loadApps() async {
     try {
-      final rules = await sl<InstalledAppsDatasource>().getInstalledApps();
-      if (!mounted) return;
-      context.read<SplitTunnelCubit>().load(rules);
+      await context.read<SplitTunnelCubit>().loadApps(sl<InstalledAppsDatasource>());
     } on PlatformException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -237,13 +235,15 @@ class _AppRuleTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: colors.card,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: colors.border),
       ),
-      child: SwitchListTile(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Material(
+          color: colors.card,
+          child: SwitchListTile(
         value: rule.isEnabled,
-        activeThumbColor: AppColors.primary,
         secondary: _AppIcon(rule: rule),
         title: Text(
           rule.appName,
@@ -255,6 +255,8 @@ class _AppRuleTile extends StatelessWidget {
         ),
         onChanged: (_) =>
             context.read<SplitTunnelCubit>().toggleApp(rule.packageName),
+          ),
+        ),
       ),
     );
   }

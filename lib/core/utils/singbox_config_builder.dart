@@ -1,17 +1,35 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/platform/platform_utils.dart';
 import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 
-/// Builds sing-box JSON for VLESS + gRPC + Reality.
-///
-/// Android uses native VpnService split tunneling; desktop platforms inject
-/// `process_name` route rules with `find_process: true`.
+/// Builds sing-box JSON for a single selected VLESS or VMess outbound.
 class SingBoxConfigBuilder {
   const SingBoxConfigBuilder();
+
+  static const String vlessPrimaryTag = 'vless-primary';
+  static const String vmessBackupTag = 'cloudflare-backup';
+
+  static const String urlTestGroupTag = AppConstants.urlTestGroupTag;
+
+  static const String _dnsDirectTag = 'dns-direct';
+  static const String _dnsRemoteTag = 'dns-remote';
+  static const List<String> _bootstrapDomains = [
+    'vpn.k1f1.xyz',
+    'safe.k1f1.xyz',
+  ];
+  static const String _vmessTransportHost = 'safe.k1f1.xyz';
+
+  static const List<String> _cloudflareCleanIps = [
+    '104.16.132.229',
+    '104.16.133.229',
+    '172.67.73.4',
+  ];
+  static const int _vmessCleanPort = 2053;
 
   String build(
     Server server, {
@@ -21,43 +39,160 @@ class SingBoxConfigBuilder {
     ConnectionSettings connectionSettings = const ConnectionSettings(),
   }) {
     final isDesktop = isDesktopVpn;
+    final proxyTag = _proxyTagFor(server);
     final config = {
       'log': {'level': 'info', 'timestamp': true},
-      'dns': _buildDns(isDesktop, splitMode, allowedApps, disallowedApps),
+      'dns': _buildDns(
+        isDesktop,
+        splitMode,
+        allowedApps,
+        disallowedApps,
+        proxyTag: proxyTag,
+      ),
       'inbounds': _buildInbounds(isDesktop, connectionSettings),
-      'outbounds': _buildOutbounds(server, connectionSettings),
+      'outbounds': _buildOutbounds(
+        server,
+        connectionSettings,
+        proxyTag: proxyTag,
+      ),
       'route': _buildRoute(
         isDesktop: isDesktop,
         splitMode: splitMode,
         allowedApps: allowedApps,
         disallowedApps: disallowedApps,
+        proxyTag: proxyTag,
       ),
     };
     return jsonEncode(config);
   }
 
+  /// Batch urltest probe: all server outbounds + one urltest group, no inbounds.
+  String buildBatchUrlTestProbeConfig(
+    List<Server> servers, {
+    required String testUrl,
+    ConnectionSettings connectionSettings = const ConnectionSettings(),
+  }) {
+    final proxyTags = servers.map(proxyOutboundTag).toList();
+    final outbounds = <Map<String, dynamic>>[
+      ...servers.map(
+        (s) => _buildProxyOutbound(s, connectionSettings),
+      ),
+      {
+        'type': 'urltest',
+        'tag': urlTestGroupTag,
+        'outbounds': proxyTags,
+        'url': testUrl,
+        'interval': '1m',
+        'idle_timeout': '0m',
+      },
+      {'type': 'direct', 'tag': 'direct'},
+      {'type': 'block', 'tag': 'block'},
+      {'type': 'dns', 'tag': 'dns-out'},
+    ];
+
+    final config = {
+      'log': {'level': 'warn', 'timestamp': true},
+      'dns': _buildDirectBootstrapDnsForServers(servers),
+      'inbounds': <Map<String, dynamic>>[],
+      'outbounds': outbounds,
+      'route': {'final': 'direct'},
+    };
+    return jsonEncode(config);
+  }
+
+  static String proxyOutboundTag(Server server) => 'node-${server.id}';
+
+  Map<String, dynamic> _buildProxyOutbound(
+    Server server,
+    ConnectionSettings settings,
+  ) {
+    final tag = proxyOutboundTag(server);
+    if (server.isVmess) {
+      return _buildVmessOutbound(server, tag: tag);
+    }
+    return _buildVlessOutbound(server, settings, tag: tag);
+  }
+
+  /// Direct-only DNS for all unique server hostnames in a batch probe.
+  Map<String, dynamic> _buildDirectBootstrapDnsForServers(List<Server> servers) {
+    final rules = <Map<String, dynamic>>[
+      {
+        'domain': _bootstrapDomains,
+        'server': _dnsDirectTag,
+      },
+    ];
+
+    for (final server in servers) {
+      if (!_isIpAddress(server.address)) {
+        rules.add({
+          'domain': [server.address],
+          'server': _dnsDirectTag,
+        });
+      }
+    }
+
+    return {
+      'servers': [
+        {
+          'tag': _dnsDirectTag,
+          'address': '1.1.1.1',
+          'detour': 'direct',
+        },
+      ],
+      'rules': rules,
+      'final': _dnsDirectTag,
+      'strategy': 'prefer_ipv4',
+      'independent_cache': true,
+    };
+  }
+
+  bool _isIpAddress(String host) {
+    try {
+      InternetAddress(host);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String proxyTagFor(Server server) {
+    return server.isVmess ? vmessBackupTag : vlessPrimaryTag;
+  }
+
+  String _proxyTagFor(Server server) => proxyTagFor(server);
+
   Map<String, dynamic> _buildDns(
     bool isDesktop,
     String splitMode,
     List<String> allowedApps,
-    List<String> disallowedApps,
-  ) {
+    List<String> disallowedApps, {
+    required String proxyTag,
+  }) {
     final dns = {
       'servers': [
         {
-          'tag': 'dns-direct',
-          'address': 'udp://223.5.5.5',
+          'tag': _dnsDirectTag,
+          'address': '1.1.1.1',
           'detour': 'direct',
+        },
+        {
+          'tag': _dnsRemoteTag,
+          'address': 'remote',
+          'detour': proxyTag,
         },
       ],
       'rules': [
         {
+          'domain': _bootstrapDomains,
+          'server': _dnsDirectTag,
+        },
+        {
           'outbound': 'any',
-          'server': 'dns-direct',
+          'server': _dnsRemoteTag,
           'disable_cache': true,
         },
       ],
-      'final': 'dns-direct',
+      'final': _dnsRemoteTag,
       'strategy': 'prefer_ipv4',
       'independent_cache': true,
     };
@@ -67,7 +202,7 @@ class SingBoxConfigBuilder {
         splitMode: splitMode,
         allowedApps: allowedApps,
         disallowedApps: disallowedApps,
-        outbound: 'dns-direct',
+        outbound: _dnsRemoteTag,
       );
       if (processRule != null) {
         (dns['rules'] as List<Map<String, dynamic>>).insert(0, processRule);
@@ -81,7 +216,6 @@ class SingBoxConfigBuilder {
     bool isDesktop,
     ConnectionSettings settings,
   ) {
-    // User MTU takes priority over the built-in default.
     final mtu = settings.mtu > 0 ? settings.mtu : AppConstants.tunMtu;
     return [
       {
@@ -101,23 +235,36 @@ class SingBoxConfigBuilder {
 
   List<Map<String, dynamic>> _buildOutbounds(
     Server server,
-    ConnectionSettings settings,
-  ) {
-    return [
-      _buildVlessOutbound(server, settings),
+    ConnectionSettings settings, {
+    required String proxyTag,
+  }) {
+    final utility = [
       {'type': 'direct', 'tag': 'direct'},
       {'type': 'block', 'tag': 'block'},
       {'type': 'dns', 'tag': 'dns-out'},
+    ];
+
+    if (server.isVmess) {
+      return [
+        _buildVmessOutbound(server, tag: proxyTag),
+        ...utility,
+      ];
+    }
+
+    return [
+      _buildVlessOutbound(server, settings, tag: proxyTag),
+      ...utility,
     ];
   }
 
   Map<String, dynamic> _buildVlessOutbound(
     Server server,
-    ConnectionSettings settings,
-  ) {
+    ConnectionSettings settings, {
+    required String tag,
+  }) {
     final outbound = <String, dynamic>{
       'type': 'vless',
-      'tag': 'proxy',
+      'tag': tag,
       'server': server.address,
       'server_port': server.port,
       'uuid': server.uuid,
@@ -128,30 +275,50 @@ class SingBoxConfigBuilder {
     }
 
     if (server.security == 'reality' || server.security == 'tls') {
-      outbound['tls'] = _buildTls(server);
+      outbound['tls'] = _buildVlessTls(server, settings);
     }
 
-    final transport = _buildTransport(server);
+    final transport = _buildVlessTransport(server);
     if (transport.isNotEmpty) {
       outbound['transport'] = transport;
-    }
-
-    // Anti-DPI TLS fragmentation. The hiddify-sing-box fork understands the
-    // `tls_fragment` dialer option, where `size` is the fragment packet length
-    // and `sleep` is the inter-fragment interval. We map the user's
-    // Length -> size and Interval -> sleep. This takes priority over defaults.
-    if (settings.fragmentEnabled) {
-      outbound['tls_fragment'] = {
-        'enabled': true,
-        'size': settings.fragmentLength,
-        'sleep': settings.fragmentInterval,
-      };
     }
 
     return outbound;
   }
 
-  Map<String, dynamic> _buildTransport(Server server) {
+  Map<String, dynamic> _buildVmessOutbound(
+    Server server, {
+    required String tag,
+  }) {
+    final cleanIp = _pickCloudflareCleanIp();
+
+    final outbound = <String, dynamic>{
+      'type': 'vmess',
+      'tag': tag,
+      'server': cleanIp,
+      'server_port': _vmessCleanPort,
+      'uuid': server.uuid,
+      'security': server.encryption.isNotEmpty ? server.encryption : 'auto',
+      'alter_id': server.alterId,
+    };
+
+    final transport = _buildVmessTransport(server);
+    if (transport.isNotEmpty) {
+      outbound['transport'] = transport;
+    }
+
+    if (server.security == 'tls') {
+      outbound['tls'] = _buildVmessTls();
+    }
+
+    return outbound;
+  }
+
+  String _pickCloudflareCleanIp() {
+    return _cloudflareCleanIps[Random().nextInt(_cloudflareCleanIps.length)];
+  }
+
+  Map<String, dynamic> _buildVlessTransport(Server server) {
     switch (server.network) {
       case 'grpc':
         return {
@@ -161,17 +328,32 @@ class SingBoxConfigBuilder {
           'idle_timeout': '15s',
           'ping_timeout': '15s',
         };
-      case 'ws':
-        return {'type': 'ws', 'path': '/'};
       default:
         return {};
     }
   }
 
-  Map<String, dynamic> _buildTls(Server server) {
+  Map<String, dynamic> _buildVmessTransport(Server server) {
+    switch (server.network) {
+      case 'ws':
+        return {
+          'type': 'ws',
+          'path': server.wsPath.isNotEmpty ? server.wsPath : '/',
+          'headers': {'Host': _vmessTransportHost},
+        };
+      default:
+        return {};
+    }
+  }
+
+  Map<String, dynamic> _buildVlessTls(
+    Server server,
+    ConnectionSettings settings,
+  ) {
     final tls = <String, dynamic>{
       'enabled': true,
       'server_name': server.serverName,
+      'insecure': false,
     };
 
     if (server.fingerprint.isNotEmpty) {
@@ -189,11 +371,28 @@ class SingBoxConfigBuilder {
       };
     }
 
+    if (settings.fragmentEnabled) {
+      tls['fragment'] = true;
+      tls['record_fragment'] = false;
+    }
+
     return tls;
+  }
+
+  Map<String, dynamic> _buildVmessTls() {
+    return {
+      'enabled': true,
+      'server_name': _vmessTransportHost,
+      'insecure': false,
+      'utls': {
+        'enabled': false,
+      },
+    };
   }
 
   Map<String, dynamic> _buildRoute({
     required bool isDesktop,
+    required String proxyTag,
     String splitMode = 'none',
     List<String> allowedApps = const [],
     List<String> disallowedApps = const [],
@@ -231,7 +430,7 @@ class SingBoxConfigBuilder {
         splitMode: splitMode,
         allowedApps: allowedApps,
         disallowedApps: disallowedApps,
-        outbound: splitMode == 'include' ? 'proxy' : 'direct',
+        outbound: splitMode == 'include' ? proxyTag : 'direct',
       );
       if (splitRule != null) {
         rules.insert(0, splitRule);
@@ -240,7 +439,7 @@ class SingBoxConfigBuilder {
 
     return {
       'rules': rules,
-      'final': isDesktop && splitMode == 'include' ? 'direct' : 'proxy',
+      'final': isDesktop && splitMode == 'include' ? 'direct' : proxyTag,
       if (isDesktop) ...{
         'auto_detect_interface': true,
         'find_process': true,

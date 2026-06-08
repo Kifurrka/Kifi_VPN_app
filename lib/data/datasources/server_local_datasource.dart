@@ -4,6 +4,8 @@ import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/errors/exceptions.dart';
 import 'package:vless_vpn_app/data/models/server_model.dart';
 import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
+import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
+import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 
@@ -19,10 +21,17 @@ abstract class ServerLocalDatasource {
   Future<void> saveSubscriptionUrl(String? url);
   Future<DateTime?> getSubscriptionLastUpdate();
   Future<void> saveSubscriptionLastUpdate(DateTime dt);
+  Future<void> clearSubscriptionLastUpdate();
   Future<ConnectionSettings> getConnectionSettings();
   Future<void> saveConnectionSettings(ConnectionSettings settings);
   Future<bool> getPinEnabledApps();
   Future<void> savePinEnabledApps(bool value);
+  Future<int> getSubscriptionRefreshIntervalMin();
+  Future<void> saveSubscriptionRefreshIntervalMin(int minutes);
+  Future<DevSettings> getDevSettings();
+  Future<void> saveDevSettings(DevSettings settings);
+  Future<bool> isDevSettingsUnlocked();
+  Future<void> setDevSettingsUnlocked(bool value);
 }
 
 class ServerLocalDatasourceImpl implements ServerLocalDatasource {
@@ -137,22 +146,19 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
       _settingsBox.put(AppConstants.subscriptionLastUpdateKey, dt.millisecondsSinceEpoch);
 
   @override
+  Future<void> clearSubscriptionLastUpdate() async =>
+      _settingsBox.delete(AppConstants.subscriptionLastUpdateKey);
+
+  @override
   Future<ConnectionSettings> getConnectionSettings() async {
     try {
       final mtu = _settingsBox.get(AppConstants.antiDpiMtuKey) as int?;
       final fragmentEnabled =
           _settingsBox.get(AppConstants.fragmentEnabledKey) as bool?;
-      final fragmentLength =
-          _settingsBox.get(AppConstants.fragmentLengthKey) as String?;
-      final fragmentInterval =
-          _settingsBox.get(AppConstants.fragmentIntervalKey) as String?;
 
       return ConnectionSettings(
         mtu: mtu ?? AppConstants.defaultMtu,
         fragmentEnabled: fragmentEnabled ?? false,
-        fragmentLength: fragmentLength ?? AppConstants.defaultFragmentLength,
-        fragmentInterval:
-            fragmentInterval ?? AppConstants.defaultFragmentInterval,
       );
     } catch (e) {
       return const ConnectionSettings();
@@ -164,10 +170,6 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
     await _settingsBox.put(AppConstants.antiDpiMtuKey, settings.mtu);
     await _settingsBox.put(
         AppConstants.fragmentEnabledKey, settings.fragmentEnabled);
-    await _settingsBox.put(
-        AppConstants.fragmentLengthKey, settings.fragmentLength);
-    await _settingsBox.put(
-        AppConstants.fragmentIntervalKey, settings.fragmentInterval);
   }
 
   @override
@@ -177,4 +179,59 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
   @override
   Future<void> savePinEnabledApps(bool value) async =>
       _settingsBox.put(AppConstants.pinEnabledAppsKey, value);
+
+  @override
+  Future<int> getSubscriptionRefreshIntervalMin() async =>
+      _settingsBox.get(AppConstants.subscriptionRefreshIntervalKey) as int? ??
+      AppConstants.subscriptionRefreshIntervalMin;
+
+  @override
+  Future<void> saveSubscriptionRefreshIntervalMin(int minutes) async =>
+      _settingsBox.put(AppConstants.subscriptionRefreshIntervalKey, minutes);
+
+  @override
+  Future<DevSettings> getDevSettings() async {
+    final targetName =
+        _settingsBox.get(AppConstants.devSettingsPingTargetKey) as String?;
+    final pingTarget = PingTarget.values.firstWhere(
+      (t) => t.name == targetName,
+      orElse: () => PingTarget.defaultTarget,
+    );
+    final customUrl =
+        _settingsBox.get(AppConstants.devSettingsCustomPingUrlKey) as String?;
+    final timeout =
+        _settingsBox.get(AppConstants.devSettingsUrlTestTimeoutKey) as int?;
+
+    return DevSettings(
+      pingTarget: pingTarget,
+      customPingUrl: customUrl,
+      urlTestTimeoutSec: timeout ?? DevSettings.defaults.urlTestTimeoutSec,
+    );
+  }
+
+  @override
+  Future<void> saveDevSettings(DevSettings settings) async {
+    await _settingsBox.put(
+      AppConstants.devSettingsPingTargetKey,
+      settings.pingTarget.name,
+    );
+    final custom = settings.customPingUrl?.trim();
+    if (custom == null || custom.isEmpty) {
+      await _settingsBox.delete(AppConstants.devSettingsCustomPingUrlKey);
+    } else {
+      await _settingsBox.put(AppConstants.devSettingsCustomPingUrlKey, custom);
+    }
+    await _settingsBox.put(
+      AppConstants.devSettingsUrlTestTimeoutKey,
+      settings.urlTestTimeoutSec,
+    );
+  }
+
+  @override
+  Future<bool> isDevSettingsUnlocked() async =>
+      _settingsBox.get(AppConstants.devSettingsUnlockedKey) as bool? ?? false;
+
+  @override
+  Future<void> setDevSettingsUnlocked(bool value) async =>
+      _settingsBox.put(AppConstants.devSettingsUnlockedKey, value);
 }

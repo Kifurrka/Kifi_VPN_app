@@ -105,131 +105,100 @@ class HomePage extends StatelessWidget {
               return SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      const SizedBox(height: 12),
-                      Row(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.asset(
-                              'assets/images/app_icon.png',
-                              width: 36,
-                              height: 36,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  strings.appName,
-                                  style: AppTypography.display(
-                                    '',
-                                    color: colors.textPrimary,
-                                    size: 22,
-                                  ),
-                                ),
-                                Text(
-                                  strings.appTagline,
-                                  style: AppTypography.mono(
-                                    '',
-                                    color: colors.textSecondary,
-                                    size: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 28),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 350),
-                        child: Container(
-                          key: ValueKey(vpnState.vpnStatus.status),
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            border: Border.all(
-                              color: statusColor.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Column(
+                          const SizedBox(height: 12),
+                          Row(
                             children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _StatusDot(color: statusColor),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    _statusLabel(
-                                        strings, vpnState.vpnStatus.status),
-                                    style: AppTypography.label(
-                                      '',
-                                      color: statusColor,
-                                      size: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (vpnState.isConnected) ...[
-                                const SizedBox(height: 8),
-                                Text(
-                                  '${strings.uptime} ${_formatDuration(vpnState.connectedDuration)}',
-                                  style: AppTypography.mono(
-                                    '',
-                                    color: colors.textSecondary,
-                                    size: 12,
-                                  ),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.asset(
+                                  'assets/images/app_icon.png',
+                                  width: 36,
+                                  height: 36,
                                 ),
-                              ],
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      strings.appName,
+                                      style: AppTypography.display(
+                                        '',
+                                        color: colors.textPrimary,
+                                        size: 22,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      strings.appTagline,
+                                      style: AppTypography.mono(
+                                        '',
+                                        color: colors.textSecondary,
+                                        size: 11,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
-                        ),
-                      ),
-                      const Spacer(),
-                      Center(
-                        child: ConnectionButton(
-                          status: vpnState.vpnStatus.status,
-                          onTap: () => _handleButtonTap(context, vpnState),
-                        ),
-                      ),
-                      const Spacer(),
-                      if (!hasServers)
-                        _AddSubscriptionCard(
-                          label: strings.addSubscription,
-                          onTap: () => runSmartAddFlow(context),
-                        )
-                      else
-                        _ServerCard(
-                          serverName: selectedServer?.name,
-                          serverAddress: selectedServer != null
-                              ? '${selectedServer.address}:${selectedServer.port}'
-                              : null,
-                          selectLabel: strings.selectNode,
-                          onTap: () => context.go(RouteConstants.servers),
-                        ),
-                      const SizedBox(height: 16),
-                      AnimatedOpacity(
-                        opacity: vpnState.isConnected ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 400),
-                        child: IgnorePointer(
-                          ignoring: !vpnState.isConnected,
-                          child: TrafficDisplay(
-                            uploadBytesPerSec: vpnState.uploadBytesPerSec,
-                            downloadBytesPerSec: vpnState.downloadBytesPerSec,
+                          const SizedBox(height: 28),
+                          _StatusBanner(
+                            statusColor: statusColor,
+                            statusLabel: _statusLabel(
+                              strings,
+                              vpnState.vpnStatus.status,
+                            ),
+                            uptimeLabel: vpnState.isConnected
+                                ? '${strings.uptime} ${_formatDuration(vpnState.connectedDuration)}'
+                                : null,
+                            textSecondary: colors.textSecondary,
                           ),
-                        ),
+                          const Expanded(child: SizedBox.shrink()),
+                          if (!hasServers)
+                            _AddSubscriptionCard(
+                              label: strings.addSubscription,
+                              onTap: () => runSmartAddFlow(context),
+                            )
+                          else
+                            _ServerCard(
+                              serverName: selectedServer?.name,
+                              serverAddress: selectedServer != null
+                                  ? '${selectedServer.address}:${selectedServer.port}'
+                                  : null,
+                              selectLabel: strings.selectNode,
+                              onTap: () => context.go(RouteConstants.servers),
+                            ),
+                          const SizedBox(height: 12),
+                          AnimatedOpacity(
+                            opacity: vpnState.isConnected ? 1.0 : 0.35,
+                            duration: const Duration(milliseconds: 300),
+                            child: IgnorePointer(
+                              ignoring: !vpnState.isConnected,
+                              child: TrafficDisplay(
+                                uploadBytesPerSec: vpnState.uploadBytesPerSec,
+                                downloadBytesPerSec:
+                                    vpnState.downloadBytesPerSec,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                       ),
-                      const SizedBox(height: 12),
+                      ConnectionButton(
+                        status: vpnState.vpnStatus.status,
+                        onTap: () => _handleButtonTap(context, vpnState),
+                      ),
                     ],
                   ),
                 ),
@@ -237,6 +206,112 @@ class HomePage extends StatelessWidget {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+/// Shared fixed height for status, server and traffic panels on Home.
+class _HomePanel extends StatelessWidget {
+  static const height = kHomePanelHeight;
+
+  final Color borderColor;
+  final Color backgroundColor;
+  final Widget child;
+  final Gradient? gradient;
+
+  const _HomePanel({
+    required this.borderColor,
+    required this.backgroundColor,
+    required this.child,
+    this.gradient,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: gradient == null ? backgroundColor : null,
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: borderColor),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _StatusBanner extends StatelessWidget {
+  final Color statusColor;
+  final String statusLabel;
+  final String? uptimeLabel;
+  final Color textSecondary;
+
+  const _StatusBanner({
+    required this.statusColor,
+    required this.statusLabel,
+    required this.uptimeLabel,
+    required this.textSecondary,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _HomePanel(
+      borderColor: statusColor.withValues(alpha: 0.35),
+      backgroundColor: statusColor.withValues(alpha: 0.1),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _StatusDot(color: statusColor),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  statusLabel,
+                  style: AppTypography.label(
+                    '',
+                    color: statusColor,
+                    size: 11,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 16,
+            child: Align(
+              alignment: Alignment.center,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 200),
+                opacity: uptimeLabel != null ? 1 : 0,
+                child: Text(
+                  uptimeLabel ?? ' ',
+                  style: AppTypography.mono(
+                    '',
+                    color: textSecondary,
+                    size: 12,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -280,30 +355,23 @@ class _AddSubscriptionCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: Ink(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            gradient: AppColors.heroGradient,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.3),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
+        child: _HomePanel(
+          borderColor: AppColors.primary.withValues(alpha: 0.35),
+          backgroundColor: Colors.transparent,
+          gradient: AppColors.heroGradient,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(Icons.add_circle_outline_rounded,
-                  color: Colors.white, size: 26),
-              const SizedBox(width: 12),
+                  color: Colors.white, size: 24),
+              const SizedBox(width: 10),
               Flexible(
                 child: Text(
                   label,
-                  style: AppTypography.heading('', color: Colors.white, size: 17),
+                  style: AppTypography.heading('', color: Colors.white, size: 16),
                   textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -336,29 +404,25 @@ class _ServerCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: Ink(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: colors.card.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: colors.border),
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                AppColors.primary.withValues(alpha: 0.06),
-                AppColors.accent.withValues(alpha: 0.04),
-              ],
-            ),
+        child: _HomePanel(
+          borderColor: colors.border,
+          backgroundColor: colors.card.withValues(alpha: 0.92),
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [
+              AppColors.primary.withValues(alpha: 0.06),
+              AppColors.accent.withValues(alpha: 0.04),
+            ],
           ),
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: AppColors.primary.withValues(alpha: 0.25),
                   ),
@@ -366,13 +430,14 @@ class _ServerCard extends StatelessWidget {
                 child: const Icon(
                   Icons.dns_rounded,
                   color: AppColors.primary,
-                  size: 22,
+                  size: 20,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: serverName != null
                     ? Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -380,34 +445,44 @@ class _ServerCard extends StatelessWidget {
                             style: AppTypography.heading(
                               '',
                               color: colors.textPrimary,
-                              size: 15,
+                              size: 14,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          if (serverAddress != null)
+                          if (serverAddress != null) ...[
+                            const SizedBox(height: 2),
                             Text(
                               serverAddress!,
                               style: AppTypography.mono(
                                 serverAddress!,
                                 color: colors.textSecondary,
-                                size: 11,
+                                size: 10,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
+                          ],
                         ],
                       )
-                    : Text(
-                        selectLabel,
-                        style: AppTypography.mono(
-                          '',
-                          color: colors.textSecondary,
-                          size: 12,
+                    : Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          selectLabel,
+                          style: AppTypography.mono(
+                            '',
+                            color: colors.textSecondary,
+                            size: 12,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
               ),
               Icon(
                 Icons.chevron_right_rounded,
                 color: colors.textSecondary,
+                size: 22,
               ),
             ],
           ),

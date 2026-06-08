@@ -7,6 +7,8 @@ import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
 import 'package:vless_vpn_app/presentation/pages/home/home_page.dart';
 import 'package:vless_vpn_app/presentation/pages/servers/servers_page.dart';
+import 'package:vless_vpn_app/presentation/pages/logs/logs_page.dart';
+import 'package:vless_vpn_app/presentation/pages/settings/dev_settings_page.dart';
 import 'package:vless_vpn_app/presentation/pages/settings/settings_page.dart';
 import 'package:vless_vpn_app/presentation/pages/split_tunnel/split_tunnel_page.dart';
 import 'package:vless_vpn_app/presentation/widgets/app_shell.dart';
@@ -14,6 +16,14 @@ import 'package:vless_vpn_app/presentation/widgets/app_shell.dart';
 final GoRouter appRouter = GoRouter(
   initialLocation: RouteConstants.home,
   routes: [
+    GoRoute(
+      path: RouteConstants.logs,
+      builder: (context, state) => const LogsPage(),
+    ),
+    GoRoute(
+      path: RouteConstants.devSettings,
+      builder: (context, state) => const DevSettingsPage(),
+    ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
         return MultiBlocProvider(

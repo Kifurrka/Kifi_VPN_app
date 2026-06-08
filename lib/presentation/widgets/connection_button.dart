@@ -44,8 +44,18 @@ class _ConnectionButtonState extends State<ConnectionButton>
   @override
   void didUpdateWidget(ConnectionButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.status != widget.status) _updateAnimation();
+    if (_statusGroup(oldWidget.status) != _statusGroup(widget.status)) {
+      _updateAnimation();
+    }
   }
+
+  String _statusGroup(VpnConnectionStatus status) => switch (status) {
+        VpnConnectionStatus.connected => 'connected',
+        VpnConnectionStatus.connecting ||
+        VpnConnectionStatus.disconnecting =>
+          'busy',
+        _ => 'idle',
+      };
 
   void _updateAnimation() {
     final active = widget.status == VpnConnectionStatus.connecting ||
@@ -91,13 +101,14 @@ class _ConnectionButtonState extends State<ConnectionButton>
 
         return Transform.scale(
           scale: scale,
-          child: GestureDetector(
-            onTap: _isBusy ? null : widget.onTap,
-            child: SizedBox(
-              width: 220,
-              height: 220,
+          child: SizedBox(
+            width: 220,
+            height: 220,
+            child: GestureDetector(
+              onTap: _isBusy ? null : widget.onTap,
               child: Stack(
                 alignment: Alignment.center,
+                clipBehavior: Clip.none,
                 children: [
                   if (widget.status == VpnConnectionStatus.connected)
                     Container(

@@ -4,11 +4,15 @@ import 'package:google_fonts/google_fonts.dart';
 class AppColors {
   AppColors._();
 
-  // Brand — purple / teal contrast
-  static const Color primary = Color(0xFF6C63FF);
-  static const Color primaryDark = Color(0xFF4A44CC);
-  static const Color primaryLight = Color(0xFF9B95FF);
-  static const Color accent = Color(0xFF00D4AA);
+  // Brand — soft indigo / teal contrast
+  static const Color primary = Color(0xFF6366F1);
+  static const Color primaryDark = Color(0xFF4F46E5);
+  static const Color primaryLight = Color(0xFF818CF8);
+  static const Color accent = Color(0xFF14B8A6);
+
+  // Switch off-state neutrals
+  static const Color switchOffDark = Color(0xFF64748B);
+  static const Color switchOffLight = Color(0xFF94A3B8);
 
   // Dark surfaces — near-black tech base
   static const Color darkBackground = Color(0xFF080810);
@@ -27,7 +31,7 @@ class AppColors {
   static const Color lightGrid = Color(0xFFE8E8F4);
 
   // Status
-  static const Color connected = Color(0xFF00D4AA);
+  static const Color connected = Color(0xFF14B8A6);
   static const Color connecting = Color(0xFFFFB347);
   static const Color disconnected = Color(0xFFFF6B6B);
 
@@ -58,7 +62,7 @@ class AppColors {
   static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF6C63FF), Color(0xFF00D4AA)],
+    colors: [Color(0xFF6366F1), Color(0xFF14B8A6)],
   );
 
   static const LinearGradient glowGradient = LinearGradient(
@@ -256,15 +260,24 @@ class AppTheme {
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
       switchTheme: SwitchThemeData(
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.accent
-              : textSecondary,
+              ? Colors.white
+              : (isDark ? AppColors.switchOffDark : AppColors.switchOffLight),
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.accent.withValues(alpha: 0.35)
-              : border,
+              ? AppColors.accent.withValues(alpha: 0.45)
+              : (isDark
+                  ? AppColors.darkBorder
+                  : AppColors.lightBorder.withValues(alpha: 0.9)),
+        ),
+        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.accent.withValues(alpha: 0.12)
+              : Colors.transparent,
         ),
       ),
       dividerTheme: DividerThemeData(color: border, thickness: 1),

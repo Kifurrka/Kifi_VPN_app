@@ -21,11 +21,23 @@ class ServerListLoaded extends ServerListState {
   /// True while a "Ping All" operation is in progress.
   final bool isPinging;
 
+  /// Group ids (sourceGroup keys) that are collapsed in the Nodes list.
+  final Set<String> collapsedGroupIds;
+
+  /// Urltest latency (ms) per server id toward [pingTarget].
+  final Map<String, int?> targetSitePings;
+
+  /// Active urltest target (Telegram / Google).
+  final PingTarget pingTarget;
+
   const ServerListLoaded({
     required this.servers,
     this.selectedServerId,
     this.pings = const {},
     this.isPinging = false,
+    this.collapsedGroupIds = const {},
+    this.targetSitePings = const {},
+    this.pingTarget = PingTarget.defaultTarget,
   });
 
   Server? get selectedServer =>
@@ -36,17 +48,31 @@ class ServerListLoaded extends ServerListState {
     String? selectedServerId,
     Map<String, int?>? pings,
     bool? isPinging,
+    Set<String>? collapsedGroupIds,
+    Map<String, int?>? targetSitePings,
+    PingTarget? pingTarget,
   }) {
     return ServerListLoaded(
       servers: servers ?? this.servers,
       selectedServerId: selectedServerId ?? this.selectedServerId,
       pings: pings ?? this.pings,
       isPinging: isPinging ?? this.isPinging,
+      collapsedGroupIds: collapsedGroupIds ?? this.collapsedGroupIds,
+      targetSitePings: targetSitePings ?? this.targetSitePings,
+      pingTarget: pingTarget ?? this.pingTarget,
     );
   }
 
   @override
-  List<Object?> get props => [servers, selectedServerId, pings, isPinging];
+  List<Object?> get props => [
+        servers,
+        selectedServerId,
+        pings,
+        isPinging,
+        collapsedGroupIds,
+        targetSitePings,
+        pingTarget,
+      ];
 }
 
 class ServerListError extends ServerListState {

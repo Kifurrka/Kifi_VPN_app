@@ -26,7 +26,7 @@ class VpnRepositoryImpl implements VpnRepository {
   @override
   Future<void> connect(Server server, SplitTunnelConfig splitTunnelConfig) async {
     _log('>>> connect | server=${server.name} (${server.address}:${server.port})');
-    _log('  security=${server.security} flow=${server.flow}');
+    _log('  protocol=${server.protocol} security=${server.security} flow=${server.flow}');
     _log('  publicKey=${server.publicKey}');
     _log('  shortId=${server.shortId}');
     _log('  sni=${server.serverName}');
@@ -44,9 +44,7 @@ class VpnRepositoryImpl implements VpnRepository {
 
     final connectionSettings = await _getConnectionSettings();
     _log('Anti-DPI: mtu=${connectionSettings.mtu}'
-        ' fragment=${connectionSettings.fragmentEnabled}'
-        ' length=${connectionSettings.fragmentLength}'
-        ' interval=${connectionSettings.fragmentInterval}');
+        ' fragment=${connectionSettings.fragmentEnabled}');
 
     final config = _configBuilder.build(
       server,
@@ -71,6 +69,7 @@ class VpnRepositoryImpl implements VpnRepository {
       _log('connect: datasource.startVpn returned OK');
     } catch (e, st) {
       _logError('connect ERROR: $e\n$st');
+      await _dumpCoreLog('connect');
       rethrow;
     }
   }
@@ -131,6 +130,17 @@ class VpnRepositoryImpl implements VpnRepository {
     } catch (e, st) {
       _logError('reloadVpn ERROR: $e\n$st');
       rethrow;
+    }
+  }
+
+  Future<void> _dumpCoreLog(String context) async {
+    try {
+      final log = await _datasource.getCoreLog();
+      if (log.isNotEmpty) {
+        _logError('sing-box core log ($context):\n$log');
+      }
+    } catch (e) {
+      _logError('Failed to read core log ($context): $e');
     }
   }
 

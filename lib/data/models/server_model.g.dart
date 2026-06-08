@@ -3,10 +3,6 @@
 
 part of 'server_model.dart';
 
-// **************************************************************************
-// TypeAdapterGenerator
-// **************************************************************************
-
 class ServerModelAdapter extends TypeAdapter<ServerModel> {
   @override
   final int typeId = 0;
@@ -33,13 +29,19 @@ class ServerModelAdapter extends TypeAdapter<ServerModel> {
       network: fields[12] as String,
       addedAt: fields[13] as DateTime,
       sourceGroup: fields[14] as String? ?? 'direct',
+      serviceName: fields[15] as String? ?? '',
+      protocol: fields[16] as String? ?? Server.protocolVless,
+      wsPath: fields[17] as String? ?? '',
+      wsHost: fields[18] as String? ?? '',
+      alterId: fields[19] as int? ?? 0,
+      encryption: fields[20] as String? ?? 'auto',
     );
   }
 
   @override
   void write(BinaryWriter writer, ServerModel obj) {
     writer
-      ..writeByte(15)
+      ..writeByte(21)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -69,7 +71,19 @@ class ServerModelAdapter extends TypeAdapter<ServerModel> {
       ..writeByte(13)
       ..write(obj.addedAt)
       ..writeByte(14)
-      ..write(obj.sourceGroup);
+      ..write(obj.sourceGroup)
+      ..writeByte(15)
+      ..write(obj.serviceName)
+      ..writeByte(16)
+      ..write(obj.protocol)
+      ..writeByte(17)
+      ..write(obj.wsPath)
+      ..writeByte(18)
+      ..write(obj.wsHost)
+      ..writeByte(19)
+      ..write(obj.alterId)
+      ..writeByte(20)
+      ..write(obj.encryption);
   }
 
   @override

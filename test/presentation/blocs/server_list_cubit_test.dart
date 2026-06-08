@@ -2,12 +2,17 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
-import 'package:vless_vpn_app/core/utils/server_pinger.dart';
+import 'package:vless_vpn_app/core/utils/server_latency_tester.dart';
+import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
+import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
+import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
 import 'package:vless_vpn_app/domain/usecases/add_server_from_link.dart';
 import 'package:vless_vpn_app/domain/usecases/add_servers_from_subscription.dart';
 import 'package:vless_vpn_app/domain/usecases/delete_server.dart';
+import 'package:vless_vpn_app/domain/usecases/get_connection_settings.dart';
+import 'package:vless_vpn_app/domain/usecases/get_dev_settings.dart';
 import 'package:vless_vpn_app/domain/usecases/get_servers.dart';
 import 'package:vless_vpn_app/domain/usecases/update_subscription.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
@@ -18,6 +23,9 @@ class MockAddServersFromSubscription extends Mock implements AddServersFromSubsc
 class MockDeleteServer extends Mock implements DeleteServer {}
 class MockUpdateSubscription extends Mock implements UpdateSubscription {}
 class MockServerRepository extends Mock implements ServerRepository {}
+class MockServerLatencyTester extends Mock implements ServerLatencyTester {}
+class MockGetConnectionSettings extends Mock implements GetConnectionSettings {}
+class MockGetDevSettings extends Mock implements GetDevSettings {}
 
 void main() {
   late MockGetServers mockGetServers;
@@ -26,6 +34,9 @@ void main() {
   late MockDeleteServer mockDeleteServer;
   late MockUpdateSubscription mockUpdateSubscription;
   late MockServerRepository mockRepo;
+  late MockServerLatencyTester mockLatencyTester;
+  late MockGetConnectionSettings mockGetConnectionSettings;
+  late MockGetDevSettings mockGetDevSettings;
 
   final testServer = Server(
     id: 'id-1',
@@ -35,6 +46,13 @@ void main() {
     uuid: 'uuid-1',
   );
 
+  setUpAll(() {
+    registerFallbackValue(PingTarget.telegram);
+    registerFallbackValue(<Server>[]);
+    registerFallbackValue(const ConnectionSettings());
+    registerFallbackValue(DevSettings.defaults);
+  });
+
   setUp(() {
     mockGetServers = MockGetServers();
     mockAddServerFromLink = MockAddServerFromLink();
@@ -42,6 +60,14 @@ void main() {
     mockDeleteServer = MockDeleteServer();
     mockUpdateSubscription = MockUpdateSubscription();
     mockRepo = MockServerRepository();
+    mockLatencyTester = MockServerLatencyTester();
+    mockGetConnectionSettings = MockGetConnectionSettings();
+    mockGetDevSettings = MockGetDevSettings();
+
+    when(() => mockGetConnectionSettings())
+        .thenAnswer((_) async => const ConnectionSettings());
+    when(() => mockGetDevSettings())
+        .thenAnswer((_) async => DevSettings.defaults);
   });
 
   ServerListCubit buildCubit() => ServerListCubit(
@@ -52,7 +78,9 @@ void main() {
         updateSubscription: mockUpdateSubscription,
         serverRepository: mockRepo,
         deepLinkService: DeepLinkService(),
-        serverPinger: const ServerPinger(),
+        latencyTester: mockLatencyTester,
+        getConnectionSettings: mockGetConnectionSettings,
+        getDevSettings: mockGetDevSettings,
       );
 
   group('ServerListCubit.loadServers', () {
@@ -99,6 +127,49 @@ void main() {
         isA<ServerListLoading>(),
         isA<ServerListLoaded>(),
       ],
+    );
+  });
+
+  group('ServerListCubit.pingAll', () {
+    blocTest<ServerListCubit, ServerListState>(
+      'fills node and target pings via ServerLatencyTester',
+      build: () {
+        when(() => mockGetServers()).thenAnswer((_) async => [testServer]);
+        when(() => mockRepo.getSelectedServerId()).thenAnswer((_) async => null);
+        when(
+          () => mockLatencyTester.pingAll(
+            any(),
+            any(),
+            connectionSettings: any(named: 'connectionSettings'),
+            devSettings: any(named: 'devSettings'),
+            onNodeResult: any(named: 'onNodeResult'),
+            onTargetResult: any(named: 'onTargetResult'),
+          ),
+        ).thenAnswer((invocation) async {
+          final onNode = invocation.namedArguments[#onNodeResult]
+              as void Function(String, int?)?;
+          final onTarget = invocation.namedArguments[#onTargetResult]
+              as void Function(String, int?)?;
+          onNode?.call('id-1', 42);
+          onTarget?.call('id-1', 120);
+          return (
+            nodePings: {'id-1': 42},
+            targetPings: {'id-1': 120},
+            targetSkippedDueToVpn: false,
+          );
+        });
+        return buildCubit();
+      },
+      act: (cubit) async {
+        await cubit.loadServers();
+        await cubit.pingAll();
+      },
+      verify: (cubit) {
+        final state = cubit.state as ServerListLoaded;
+        expect(state.pings['id-1'], 42);
+        expect(state.targetSitePings['id-1'], 120);
+        expect(state.isPinging, isFalse);
+      },
     );
   });
 }

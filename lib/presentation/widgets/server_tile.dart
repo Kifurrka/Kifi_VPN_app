@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
+import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
+import 'package:vless_vpn_app/presentation/widgets/latency_badge.dart';
 
 class ServerTile extends StatelessWidget {
   final Server server;
@@ -17,6 +19,11 @@ class ServerTile extends StatelessWidget {
   /// True once a ping completed (so null latency means "unreachable").
   final bool hasPingResult;
 
+  final int? targetLatencyMs;
+  final bool isTargetPinging;
+  final bool hasTargetPingResult;
+  final PingTarget pingTarget;
+
   const ServerTile({
     super.key,
     required this.server,
@@ -26,15 +33,11 @@ class ServerTile extends StatelessWidget {
     this.latencyMs,
     this.isPinging = false,
     this.hasPingResult = false,
+    this.targetLatencyMs,
+    this.isTargetPinging = false,
+    this.hasTargetPingResult = false,
+    this.pingTarget = PingTarget.defaultTarget,
   });
-
-  Color _latencyColor() {
-    final ms = latencyMs;
-    if (ms == null) return AppColors.disconnected;
-    if (ms < 150) return AppColors.connected;
-    if (ms < 400) return AppColors.connecting;
-    return AppColors.disconnected;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,10 +76,7 @@ class ServerTile extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppRadius.md),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.all(14),
+          child: Ink(
             decoration: BoxDecoration(
               color: isSelected
                   ? AppColors.primary.withValues(alpha: 0.12)
@@ -96,119 +96,105 @@ class ServerTile extends StatelessWidget {
                     ]
                   : null,
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.18)
-                        : colors.border.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(10),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.primary.withValues(alpha: 0.18)
+                          : colors.border.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.lan_rounded,
+                      color:
+                          isSelected ? AppColors.primary : colors.textSecondary,
+                      size: 20,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.lan_rounded,
-                    color: isSelected ? AppColors.primary : colors.textSecondary,
-                    size: 20,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          server.name,
+                          style: AppTypography.heading(
+                            '',
+                            color: colors.textPrimary,
+                            size: 14,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${server.address}:${server.port}',
+                          style: AppTypography.mono(
+                            '',
+                            color: colors.textSecondary,
+                            size: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            _Tag(
+                              server.isVmess ? 'VMESS' : 'VLESS',
+                              colors,
+                            ),
+                            if (server.security.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              _Tag(server.security.toUpperCase(), colors),
+                            ],
+                            const SizedBox(width: 6),
+                            _Tag(server.network.toUpperCase(), colors),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        server.name,
-                        style: AppTypography.heading(
-                          '',
-                          color: colors.textPrimary,
-                          size: 14,
+                      LatencyBadge(
+                        isPinging: isPinging,
+                        hasResult: hasPingResult,
+                        latencyMs: latencyMs,
+                        prefix: 'Node',
+                      ),
+                      if (hasTargetPingResult || isTargetPinging) ...[
+                        const SizedBox(height: 4),
+                        LatencyBadge(
+                          isPinging: isTargetPinging,
+                          hasResult: hasTargetPingResult,
+                          latencyMs: targetLatencyMs,
+                          prefix: pingTarget.shortLabel,
+                          icon: pingTarget.icon,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${server.address}:${server.port}',
-                        style: AppTypography.mono(
-                          '',
-                          color: colors.textSecondary,
-                          size: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          _Tag(server.security.toUpperCase(), colors),
-                          const SizedBox(width: 6),
-                          _Tag(server.network.toUpperCase(), colors),
-                        ],
-                      ),
+                      ],
                     ],
                   ),
-                ),
-                _PingBadge(
-                  isPinging: isPinging,
-                  hasResult: hasPingResult,
-                  latencyMs: latencyMs,
-                  color: _latencyColor(),
-                ),
-                if (isSelected) ...[
-                  const SizedBox(width: 8),
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    color: AppColors.accent,
-                    size: 22,
-                  ),
+                  if (isSelected) ...[
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      color: AppColors.accent,
+                      size: 22,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PingBadge extends StatelessWidget {
-  final bool isPinging;
-  final bool hasResult;
-  final int? latencyMs;
-  final Color color;
-
-  const _PingBadge({
-    required this.isPinging,
-    required this.hasResult,
-    required this.latencyMs,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (isPinging) {
-      return const SizedBox(
-        width: 14,
-        height: 14,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: AppColors.primary,
-        ),
-      );
-    }
-    if (!hasResult) return const SizedBox.shrink();
-
-    final label = latencyMs != null ? '$latencyMs ms' : '—';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        label,
-        style: AppTypography.label(label, color: color, size: 10),
       ),
     );
   }

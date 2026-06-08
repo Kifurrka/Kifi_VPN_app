@@ -50,6 +50,24 @@ class ServerModel extends HiveObject {
   @HiveField(14)
   final String sourceGroup;
 
+  @HiveField(15, defaultValue: '')
+  final String serviceName;
+
+  @HiveField(16, defaultValue: 'vless')
+  final String protocol;
+
+  @HiveField(17, defaultValue: '')
+  final String wsPath;
+
+  @HiveField(18, defaultValue: '')
+  final String wsHost;
+
+  @HiveField(19, defaultValue: 0)
+  final int alterId;
+
+  @HiveField(20, defaultValue: 'auto')
+  final String encryption;
+
   ServerModel({
     required this.id,
     required this.name,
@@ -66,6 +84,12 @@ class ServerModel extends HiveObject {
     required this.network,
     required this.addedAt,
     this.sourceGroup = 'direct',
+    this.serviceName = '',
+    this.protocol = Server.protocolVless,
+    this.wsPath = '',
+    this.wsHost = '',
+    this.alterId = 0,
+    this.encryption = 'auto',
   });
 
   factory ServerModel.fromEntity(Server server) {
@@ -85,6 +109,12 @@ class ServerModel extends HiveObject {
       network: server.network,
       addedAt: server.addedAt,
       sourceGroup: server.sourceGroup,
+      serviceName: server.serviceName,
+      protocol: server.protocol,
+      wsPath: server.wsPath,
+      wsHost: server.wsHost,
+      alterId: server.alterId,
+      encryption: server.encryption,
     );
   }
 
@@ -103,8 +133,13 @@ class ServerModel extends HiveObject {
       serverName: serverName,
       spiderX: spiderX,
       network: network,
-      serviceName: '',
+      serviceName: serviceName,
       sourceGroup: sourceGroup,
+      protocol: protocol.isEmpty ? Server.protocolVless : protocol,
+      wsPath: wsPath,
+      wsHost: wsHost,
+      alterId: alterId,
+      encryption: encryption,
       addedAt: addedAt,
     );
   }

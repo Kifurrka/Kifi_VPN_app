@@ -19,6 +19,24 @@ abstract class SingBoxPlatformDatasource {
 
   /// Hot-reloads the VPN configuration without tearing down the TUN interface.
   Future<void> reloadVpn({required String config});
+
+  /// Returns the tail of the sing-box core log (Android: box.log).
+  Future<String> getCoreLog();
+
+  /// True when the main VPN tunnel is up (ephemeral proxy cannot run).
+  Future<bool> isVpnActiveForProbe();
+
+  /// Starts or hot-reloads a proxy-only sing-box instance with mixed inbound.
+  Future<void> applyEphemeralProxy({required String configJson});
+
+  Future<void> stopEphemeralProxy();
+
+  /// Batch urltest: one call tests all [outboundTags] in [groupTag].
+  Future<Map<String, int?>> urlTestAllDelays({
+    required String groupTag,
+    required List<String> outboundTags,
+    Duration timeout = const Duration(seconds: 30),
+  });
 }
 
 class SingBoxPlatformDatasourceImpl implements SingBoxPlatformDatasource {
@@ -101,6 +119,9 @@ class SingBoxPlatformDatasourceImpl implements SingBoxPlatformDatasource {
       _log('statusStream event raw: "$raw"');
       final parsed = _parseStatus(raw);
       _log('statusStream parsed: ${parsed.status}${parsed.errorMessage != null ? " | error=${parsed.errorMessage}" : ""}');
+      if (parsed.status == VpnConnectionStatus.error) {
+        unawaited(_dumpCoreLog('statusStream'));
+      }
       return parsed;
     }).handleError((Object e, StackTrace st) {
       _logError('statusStream error: $e\n$st');
@@ -144,6 +165,85 @@ class SingBoxPlatformDatasourceImpl implements SingBoxPlatformDatasource {
     });
   }
 
+  // ── getCoreLog ───────────────────────────────────────────────────────
+
+  @override
+  Future<String> getCoreLog() async {
+    try {
+      final log = await _methodChannel.invokeMethod<String>('getCoreLog');
+      return log ?? '';
+    } on PlatformException catch (e) {
+      _logError('getCoreLog PlatformException: ${e.code} ${e.message}');
+      throw VpnException(e.message ?? 'Failed to read core log');
+    }
+  }
+
+  @override
+  Future<bool> isVpnActiveForProbe() async {
+    final status = await getStatus();
+    return status == 'connected' || status == 'connecting';
+  }
+
+  @override
+  Future<void> applyEphemeralProxy({required String configJson}) async {
+    _log('>>> applyEphemeralProxy | configLen=${configJson.length}');
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('applyEphemeralProxy', {
+        'config': configJson,
+      });
+      if (ok != true) {
+        throw VpnException('Ephemeral proxy apply failed');
+      }
+      _log('applyEphemeralProxy OK');
+    } on PlatformException catch (e) {
+      _logError('applyEphemeralProxy PlatformException: ${e.code} ${e.message}');
+      throw VpnException(e.message ?? 'Failed to apply ephemeral proxy');
+    }
+  }
+
+  @override
+  Future<void> stopEphemeralProxy() async {
+    _log('>>> stopEphemeralProxy');
+    try {
+      await _methodChannel.invokeMethod('stopEphemeralProxy');
+    } on PlatformException catch (e) {
+      _logError('stopEphemeralProxy PlatformException: ${e.code} ${e.message}');
+    }
+  }
+
+  @override
+  Future<Map<String, int?>> urlTestAllDelays({
+    required String groupTag,
+    required List<String> outboundTags,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    _log('>>> urlTestAllDelays group=$groupTag tags=${outboundTags.length}');
+    try {
+      final raw = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>(
+        'urlTestAllDelays',
+        {
+          'groupTag': groupTag,
+          'outboundTags': outboundTags,
+          'timeoutMs': timeout.inMilliseconds,
+        },
+      );
+      if (raw == null) return {for (final t in outboundTags) t: null};
+      return {
+        for (final entry in raw.entries)
+          entry.key as String: _parseDelay(entry.value),
+      };
+    } on PlatformException catch (e) {
+      _logError('urlTestAllDelays PlatformException: ${e.code} ${e.message}');
+      throw VpnException(e.message ?? 'Urltest failed');
+    }
+  }
+
+  int? _parseDelay(dynamic value) {
+    if (value == null) return null;
+    final ms = (value as num).toInt();
+    return ms < 0 ? null : ms;
+  }
+
   // ── Helpers ──────────────────────────────────────────────────────────
 
   VpnStatus _parseStatus(String raw) {
@@ -159,6 +259,17 @@ class SingBoxPlatformDatasourceImpl implements SingBoxPlatformDatasource {
       'disconnecting' => const VpnStatus(status: VpnConnectionStatus.disconnecting),
       _               => const VpnStatus(status: VpnConnectionStatus.disconnected),
     };
+  }
+
+  Future<void> _dumpCoreLog(String context) async {
+    try {
+      final log = await getCoreLog();
+      if (log.isNotEmpty) {
+        _logError('sing-box core log ($context):\n$log');
+      }
+    } catch (e) {
+      _logError('Failed to read core log ($context): $e');
+    }
   }
 
   static void _log(String msg) =>

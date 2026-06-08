@@ -6,6 +6,7 @@ import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import java.io.File
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -14,6 +15,10 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Flutter plugin that bridges the Dart layer to [SingBoxVpnService].
@@ -40,6 +45,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private var activity: Activity? = null
     private var currentStatus: String = "disconnected"
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     companion object {
         private const val TAG = "VLESS_VPN_PLUGIN"
@@ -197,6 +203,83 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 }
                 ctx.startService(intent)
                 result.success(null)
+            }
+
+            "getCoreLog" -> {
+                val ctx = activity
+                if (ctx == null) {
+                    result.error("NO_ACTIVITY", "Activity not available", null)
+                    return
+                }
+                val logFile = File(ctx.filesDir, "box.log")
+                if (!logFile.exists()) {
+                    Log.d(TAG, "  getCoreLog: box.log not found")
+                    result.success("")
+                    return
+                }
+                val lines = logFile.readLines()
+                val tail = if (lines.size > 500) lines.takeLast(500) else lines
+                Log.d(TAG, "  getCoreLog: returning ${tail.size} lines")
+                result.success(tail.joinToString("\n"))
+            }
+
+            "applyEphemeralProxy" -> {
+                val config = call.argument<String>("config")
+                if (config == null) {
+                    result.error("INVALID_ARG", "config is required", null)
+                    return
+                }
+
+                val ctx = activity?.applicationContext
+                if (ctx == null) {
+                    result.error("NO_ACTIVITY", "Activity not available", null)
+                    return
+                }
+
+                pluginScope.launch {
+                    val ok = SingBoxEphemeralProxy.applyConfig(
+                        context = ctx,
+                        configJson = config,
+                    )
+                    mainHandler.post { result.success(ok) }
+                }
+            }
+
+            "stopEphemeralProxy" -> {
+                pluginScope.launch {
+                    SingBoxEphemeralProxy.stop()
+                    mainHandler.post { result.success(null) }
+                }
+            }
+
+            "urlTestAllDelays" -> {
+                val groupTag = call.argument<String>("groupTag")
+                val outboundTags = call.argument<List<String>>("outboundTags")
+                val timeoutMs = call.argument<Int>("timeoutMs") ?: 30_000
+                if (groupTag == null || outboundTags == null) {
+                    result.error(
+                        "INVALID_ARG",
+                        "groupTag and outboundTags are required",
+                        null,
+                    )
+                    return
+                }
+
+                pluginScope.launch {
+                    try {
+                        val delays = SingBoxEphemeralProxy.urlTestAllDelays(
+                            groupTag = groupTag,
+                            outboundTags = outboundTags,
+                            timeoutMs = timeoutMs.toLong(),
+                        )
+                        mainHandler.post { result.success(delays) }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "urlTestAllDelays failed: ${e.message}", e)
+                        mainHandler.post {
+                            result.error("URLTEST_FAILED", e.message, null)
+                        }
+                    }
+                }
             }
 
             else -> {

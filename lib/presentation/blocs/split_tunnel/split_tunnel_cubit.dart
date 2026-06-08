@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vless_vpn_app/core/utils/ru_app_filter.dart';
+import 'package:vless_vpn_app/data/datasources/installed_apps_datasource.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
 import 'package:vless_vpn_app/domain/usecases/get_split_tunnel_config.dart';
@@ -22,15 +23,38 @@ class SplitTunnelCubit extends Cubit<SplitTunnelState> {
   }) : super(SplitTunnelInitial());
 
   Future<void> load(List<AppRule> deviceApps) async {
-    emit(SplitTunnelLoading());
+    await _mergeAndEmit(deviceApps);
+  }
+
+  /// Loads installed apps from [datasource], showing cached data instantly when
+  /// available and refreshing in the background.
+  Future<void> loadApps(InstalledAppsDatasource datasource) async {
+    final cached = datasource.cachedApps;
+    if (cached != null && cached.isNotEmpty) {
+      await _mergeAndEmit(cached);
+    } else {
+      emit(SplitTunnelLoading());
+    }
+
+    try {
+      final apps = await datasource.getInstalledApps();
+      await _mergeAndEmit(apps);
+    } catch (e) {
+      if (state is! SplitTunnelLoaded) {
+        emit(SplitTunnelError(e.toString()));
+      }
+    }
+  }
+
+  Future<void> _mergeAndEmit(List<AppRule> deviceApps) async {
     try {
       _pinEnabled = await serverRepository.getPinEnabledApps();
       final saved = await getSplitTunnelConfig();
-      // Merge device apps with saved enabled state.
+      final savedMap = {
+        for (final rule in saved.rules) rule.packageName: rule,
+      };
       final mergedRules = deviceApps.map((app) {
-        final savedRule = saved.rules
-            .where((r) => r.packageName == app.packageName)
-            .firstOrNull;
+        final savedRule = savedMap[app.packageName];
         return app.copyWith(isEnabled: savedRule?.isEnabled ?? false);
       }).toList();
 

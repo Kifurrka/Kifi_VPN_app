@@ -8,7 +8,9 @@ import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
 import 'package:vless_vpn_app/domain/usecases/connect_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/disconnect_vpn.dart';
+import 'package:vless_vpn_app/domain/usecases/get_vpn_status.dart';
 import 'package:vless_vpn_app/domain/usecases/get_vpn_status_stream.dart';
+import 'package:vless_vpn_app/domain/usecases/reload_vpn.dart';
 
 part 'vpn_connection_event.dart';
 part 'vpn_connection_state.dart';
@@ -18,6 +20,8 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
 
   final ConnectVpn connectVpn;
   final DisconnectVpn disconnectVpn;
+  final ReloadVpn reloadVpn;
+  final GetVpnStatus getVpnStatus;
   final GetVpnStatusStream getVpnStatusStream;
   final ServerRepository serverRepository;
 
@@ -28,11 +32,14 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
   VpnConnectionBloc({
     required this.connectVpn,
     required this.disconnectVpn,
+    required this.reloadVpn,
+    required this.getVpnStatus,
     required this.getVpnStatusStream,
     required this.serverRepository,
   }) : super(VpnConnectionState.initial()) {
     on<VpnConnectRequested>(_onConnectRequested);
     on<VpnDisconnectRequested>(_onDisconnectRequested);
+    on<VpnSwitchServerRequested>(_onSwitchServerRequested);
     on<VpnStatusUpdated>(_onStatusUpdated);
     on<VpnTrafficUpdated>(_onTrafficUpdated);
     on<VpnTimerTicked>(_onTimerTicked);
@@ -63,7 +70,6 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
     _log('>>> VpnConnectRequested | server=${event.server.name} (${event.server.address}:${event.server.port})');
 
     emit(state.copyWith(
-      vpnStatus: const VpnStatus(status: VpnConnectionStatus.connecting),
       currentServer: event.server,
       clearError: true,
     ));
@@ -74,7 +80,8 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
 
       _log('Calling connectVpn use case...');
       await connectVpn(event.server, event.splitTunnelConfig);
-      _log('connectVpn use case returned — waiting for status stream event');
+      _log('connectVpn use case returned — syncing status from native');
+      await _waitForNativeStatus(VpnConnectionStatus.connected);
     } catch (e, st) {
       _logError('VpnConnectRequested ERROR: $e\n$st');
       emit(state.copyWith(
@@ -92,14 +99,15 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
     Emitter<VpnConnectionState> emit,
   ) async {
     _log('>>> VpnDisconnectRequested');
-    emit(state.copyWith(
-      vpnStatus: const VpnStatus(status: VpnConnectionStatus.disconnecting),
-    ));
     _stopTimer();
 
     try {
       await disconnectVpn();
       _log('disconnectVpn returned OK');
+      await _waitForNativeStatus(
+        VpnConnectionStatus.disconnected,
+        timeout: const Duration(seconds: 10),
+      );
     } catch (e, st) {
       _logError('VpnDisconnectRequested ERROR: $e\n$st');
       emit(state.copyWith(
@@ -109,6 +117,92 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
         ),
         errorMessage: e.toString(),
       ));
+    }
+  }
+
+  Future<void> _onSwitchServerRequested(
+    VpnSwitchServerRequested event,
+    Emitter<VpnConnectionState> emit,
+  ) async {
+    if (event.server.id == state.currentServer?.id) return;
+
+    _log('>>> VpnSwitchServerRequested | server=${event.server.name}');
+
+    final wasConnected = state.isConnected;
+
+    emit(state.copyWith(
+      currentServer: event.server,
+      clearError: true,
+    ));
+
+    await serverRepository.setSelectedServerId(event.server.id);
+
+    if (!wasConnected) return;
+
+    try {
+      await reloadVpn(event.server);
+      _log('reloadVpn returned — syncing connected status');
+      await _syncNativeStatus();
+    } catch (e, st) {
+      _logError('reloadVpn failed, falling back to reconnect: $e\n$st');
+      await _reconnectToServer(event, emit);
+    }
+  }
+
+  Future<void> _reconnectToServer(
+    VpnSwitchServerRequested event,
+    Emitter<VpnConnectionState> emit,
+  ) async {
+    _stopTimer();
+    try {
+      await disconnectVpn();
+      await _waitForNativeStatus(
+        VpnConnectionStatus.disconnected,
+        timeout: const Duration(seconds: 10),
+      );
+      await connectVpn(event.server, event.splitTunnelConfig);
+      await _waitForNativeStatus(VpnConnectionStatus.connected);
+    } catch (e, st) {
+      _logError('Reconnect after switch ERROR: $e\n$st');
+      emit(state.copyWith(
+        vpnStatus: VpnStatus(
+          status: VpnConnectionStatus.error,
+          errorMessage: e.toString(),
+        ),
+        errorMessage: e.toString(),
+      ));
+    }
+  }
+
+  /// Polls native status until [target] or timeout. Falls back to a one-shot
+  /// sync so the UI never stays stuck in a transitional state.
+  Future<void> _waitForNativeStatus(
+    VpnConnectionStatus target, {
+    Duration timeout = const Duration(seconds: 20),
+    Duration pollInterval = const Duration(milliseconds: 250),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      try {
+        final status = await getVpnStatus();
+        if (status.status == target) {
+          add(VpnStatusUpdated(status));
+          return;
+        }
+      } catch (e) {
+        _logError('_waitForNativeStatus poll error: $e');
+      }
+      await Future.delayed(pollInterval);
+    }
+    await _syncNativeStatus();
+  }
+
+  Future<void> _syncNativeStatus() async {
+    try {
+      final status = await getVpnStatus();
+      add(VpnStatusUpdated(status));
+    } catch (e) {
+      _logError('_syncNativeStatus error: $e');
     }
   }
 

@@ -1,7 +1,10 @@
 import 'package:equatable/equatable.dart';
 
-/// Represents a VLESS Reality server configuration.
+/// Proxy server configuration (VLESS Reality or VMess).
 class Server extends Equatable {
+  static const String protocolVless = 'vless';
+  static const String protocolVmess = 'vmess';
+
   final String id;
   final String name;
   final String address;
@@ -21,6 +24,17 @@ class Server extends Equatable {
   final String sourceGroup;
   final DateTime addedAt;
 
+  /// `vless` or `vmess`.
+  final String protocol;
+  /// WebSocket path (VMess).
+  final String wsPath;
+  /// WebSocket Host header (VMess).
+  final String wsHost;
+  /// VMess alterId (`aid`).
+  final int alterId;
+  /// VMess encryption method (`scy` / sing-box `security`).
+  final String encryption;
+
   Server({
     required this.id,
     required this.name,
@@ -37,8 +51,16 @@ class Server extends Equatable {
     this.network = 'tcp',
     this.serviceName = '',
     this.sourceGroup = 'direct',
+    this.protocol = protocolVless,
+    this.wsPath = '',
+    this.wsHost = '',
+    this.alterId = 0,
+    this.encryption = 'auto',
     DateTime? addedAt,
   }) : addedAt = addedAt ?? DateTime.now();
+
+  bool get isVless => protocol == protocolVless;
+  bool get isVmess => protocol == protocolVmess;
 
   Server copyWith({
     String? id,
@@ -56,6 +78,11 @@ class Server extends Equatable {
     String? network,
     String? serviceName,
     String? sourceGroup,
+    String? protocol,
+    String? wsPath,
+    String? wsHost,
+    int? alterId,
+    String? encryption,
   }) {
     return Server(
       id: id ?? this.id,
@@ -73,6 +100,11 @@ class Server extends Equatable {
       network: network ?? this.network,
       serviceName: serviceName ?? this.serviceName,
       sourceGroup: sourceGroup ?? this.sourceGroup,
+      protocol: protocol ?? this.protocol,
+      wsPath: wsPath ?? this.wsPath,
+      wsHost: wsHost ?? this.wsHost,
+      alterId: alterId ?? this.alterId,
+      encryption: encryption ?? this.encryption,
       addedAt: addedAt,
     );
   }
@@ -94,8 +126,13 @@ class Server extends Equatable {
         network,
         serviceName,
         sourceGroup,
+        protocol,
+        wsPath,
+        wsHost,
+        alterId,
+        encryption,
       ];
 
   @override
-  String toString() => 'Server($name @ $address:$port)';
+  String toString() => 'Server($protocol $name @ $address:$port)';
 }

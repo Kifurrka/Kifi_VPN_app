@@ -3,9 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vless_vpn_app/core/localization/app_strings.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/core/utils/server_grouper.dart';
+import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
+import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
+import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
 import 'package:vless_vpn_app/presentation/widgets/add_server_sheet.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
@@ -28,7 +31,13 @@ class _ServersPageState extends State<ServersPage> {
 
   Future<void> _handleAdd() => runSmartAddFlow(context);
 
-  Future<void> _pingAll() => context.read<ServerListCubit>().pingAll();
+  Future<void> _pingAll() async {
+    final skipped = await context.read<ServerListCubit>().pingAll();
+    if (!mounted || !skipped) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.strings.targetPingSkippedVpn)),
+    );
+  }
 
   Future<void> _refreshSubscription() async {
     final cubit = context.read<ServerListCubit>();
@@ -67,14 +76,15 @@ class _ServersPageState extends State<ServersPage> {
     );
   }
 
-  Future<void> _deleteSubscription(ServerGroup group) async {
+  Future<void> _deleteGroup(ServerGroup group) async {
     final cubit = context.read<ServerListCubit>();
     final strings = context.strings;
+    final isDirect = group.id == 'direct';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(strings.deleteSubscription),
-        content: Text(strings.deleteSubscriptionConfirm),
+        title: Text(isDirect ? strings.deleteDirectLinks : strings.deleteSubscription),
+        content: Text(strings.deleteGroupConfirm(group.servers.length)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -112,8 +122,42 @@ class _ServersPageState extends State<ServersPage> {
               builder: (context, state) {
                 final loaded = state is ServerListLoaded && state.servers.isNotEmpty;
                 final isPinging = state is ServerListLoaded && state.isPinging;
+                final loadedState = state is ServerListLoaded ? state : null;
                 return Row(
                   children: [
+                    if (loaded && loadedState != null)
+                      PopupMenuButton<PingTarget>(
+                        tooltip: strings.pingTargetLabel,
+                        enabled: !isPinging,
+                        initialValue: loadedState.pingTarget,
+                        onSelected: (target) =>
+                            context.read<ServerListCubit>().setPingTarget(target),
+                        itemBuilder: (context) => PingTarget.values
+                            .map(
+                              (target) => PopupMenuItem(
+                                value: target,
+                                child: Row(
+                                  children: [
+                                    Icon(target.icon, size: 16),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      target == PingTarget.telegram
+                                          ? strings.pingTargetTelegram
+                                          : strings.pingTargetGoogle,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Icon(
+                            loadedState.pingTarget.icon,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
                     IconButton(
                       tooltip: strings.pingAll,
                       onPressed: loaded && !isPinging ? _pingAll : null,
@@ -195,17 +239,18 @@ class _ServersPageState extends State<ServersPage> {
                 return _EmptyState(onAdd: _handleAdd, strings: strings);
               }
 
-              final isConnected = context
-                  .watch<VpnConnectionBloc>()
-                  .state
-                  .isConnected;
+              final vpnState = context.watch<VpnConnectionBloc>().state;
+              final isConnected = vpnState.isConnected;
               final groups = ServerGrouper.group(state.servers);
+              final cubit = context.read<ServerListCubit>();
 
               return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                 itemCount: groups.length,
                 itemBuilder: (context, groupIndex) {
                   final group = groups[groupIndex];
+                  final isExpanded =
+                      !state.collapsedGroupIds.contains(group.id);
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,43 +260,90 @@ class _ServersPageState extends State<ServersPage> {
                             ? strings.directLinks
                             : strings.subscriptionGroup,
                         subtitle: group.subtitle,
-                        trailing: group.id != 'direct'
-                            ? _SubscriptionMenu(
-                                onRefresh: _refreshSubscription,
-                                onDelete: () => _deleteSubscription(group),
-                                strings: strings,
-                                color: colors.textSecondary,
-                              )
+                        isExpanded: isExpanded,
+                        expandTooltip: isExpanded
+                            ? strings.collapseGroup
+                            : strings.expandGroup,
+                        onTap: group.servers.isNotEmpty
+                            ? () => cubit.toggleGroupExpanded(group.id)
                             : null,
+                        trailing: _GroupMenu(
+                          isDirect: group.id == 'direct',
+                          onRefresh:
+                              group.id != 'direct' ? _refreshSubscription : null,
+                          onDelete: () => _deleteGroup(group),
+                          strings: strings,
+                          color: colors.textSecondary,
+                        ),
                       ),
-                      ...group.servers.map((server) {
-                        final isSelected =
-                            server.id == state.selectedServerId;
+                      AnimatedCrossFade(
+                        firstChild: Column(
+                          children: group.servers.map((server) {
+                            final isSelected =
+                                server.id == state.selectedServerId;
 
-                        return ServerTile(
-                          server: server,
-                          isSelected: isSelected,
-                          latencyMs: state.pings[server.id],
-                          isPinging: state.isPinging &&
-                              !state.pings.containsKey(server.id),
-                          hasPingResult: state.pings.containsKey(server.id),
-                          onTap: () {
-                            if (isConnected) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content:
-                                      Text(strings.disconnectBeforeSwitching),
-                                ),
-                              );
-                              return;
-                            }
-                            context
-                                .read<ServerListCubit>()
-                                .selectServer(server.id);
-                          },
-                          onDelete: () => _deleteServer(server),
-                        );
-                      }),
+                            return ServerTile(
+                              server: server,
+                              isSelected: isSelected,
+                              latencyMs: state.pings[server.id],
+                              isPinging: state.isPinging &&
+                                  !state.pings.containsKey(server.id),
+                              hasPingResult:
+                                  state.pings.containsKey(server.id),
+                              targetLatencyMs:
+                                  state.targetSitePings[server.id],
+                              isTargetPinging: state.isPinging &&
+                                  !state.targetSitePings
+                                      .containsKey(server.id),
+                              hasTargetPingResult: state.targetSitePings
+                                  .containsKey(server.id),
+                              pingTarget: state.pingTarget,
+                              onTap: () async {
+                                if (server.id == state.selectedServerId) {
+                                  return;
+                                }
+
+                                final vpnBloc =
+                                    context.read<VpnConnectionBloc>();
+                                final splitCubit =
+                                    context.read<SplitTunnelCubit>();
+
+                                await cubit.selectServer(server.id);
+                                if (!context.mounted) return;
+
+                                if (isConnected) {
+                                  final splitState = splitCubit.state;
+                                  final splitConfig =
+                                      splitState is SplitTunnelLoaded
+                                          ? splitState.config
+                                          : const SplitTunnelConfig();
+
+                                  vpnBloc.add(
+                                    VpnSwitchServerRequested(
+                                      server: server,
+                                      splitTunnelConfig: splitConfig,
+                                    ),
+                                  );
+
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(strings.switchingNode),
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              },
+                              onDelete: () => _deleteServer(server),
+                            );
+                          }).toList(),
+                        ),
+                        secondChild: const SizedBox(width: double.infinity),
+                        crossFadeState: isExpanded
+                            ? CrossFadeState.showFirst
+                            : CrossFadeState.showSecond,
+                        duration: const Duration(milliseconds: 200),
+                        sizeCurve: Curves.easeInOut,
+                      ),
                     ],
                   );
                 },
@@ -266,13 +358,15 @@ class _ServersPageState extends State<ServersPage> {
   }
 }
 
-class _SubscriptionMenu extends StatelessWidget {
-  final VoidCallback onRefresh;
+class _GroupMenu extends StatelessWidget {
+  final bool isDirect;
+  final VoidCallback? onRefresh;
   final VoidCallback onDelete;
   final AppStrings strings;
   final Color color;
 
-  const _SubscriptionMenu({
+  const _GroupMenu({
+    required this.isDirect,
     required this.onRefresh,
     required this.onDelete,
     required this.strings,
@@ -284,20 +378,21 @@ class _SubscriptionMenu extends StatelessWidget {
     return PopupMenuButton<String>(
       icon: Icon(Icons.more_vert_rounded, color: color, size: 20),
       onSelected: (value) {
-        if (value == 'refresh') onRefresh();
+        if (value == 'refresh') onRefresh?.call();
         if (value == 'delete') onDelete();
       },
       itemBuilder: (context) => [
-        PopupMenuItem(
-          value: 'refresh',
-          child: Row(
-            children: [
-              const Icon(Icons.cloud_sync_rounded, size: 18),
-              const SizedBox(width: 10),
-              Text(strings.refreshSubscription),
-            ],
+        if (!isDirect && onRefresh != null)
+          PopupMenuItem(
+            value: 'refresh',
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_sync_rounded, size: 18),
+                const SizedBox(width: 10),
+                Text(strings.refreshSubscription),
+              ],
+            ),
           ),
-        ),
         PopupMenuItem(
           value: 'delete',
           child: Row(
@@ -305,7 +400,7 @@ class _SubscriptionMenu extends StatelessWidget {
               const Icon(Icons.delete_outline_rounded,
                   size: 18, color: AppColors.disconnected),
               const SizedBox(width: 10),
-              Text(strings.deleteSubscription),
+              Text(isDirect ? strings.deleteDirectLinks : strings.deleteSubscription),
             ],
           ),
         ),

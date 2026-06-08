@@ -8,7 +8,7 @@ import 'package:vless_vpn_app/domain/repositories/vpn_repository.dart';
 /// and optionally hot-reloads the VPN tunnel if the active server changed.
 ///
 /// Merge rules:
-///   • New server (no matching address+port in Hive) → add.
+///   • New server (no matching address+port+protocol in Hive) → add.
 ///   • Existing server whose config changed → update in-place (preserve ID
 ///     and addedAt so the UI doesn't jump around).
 ///   • Servers that disappeared from the subscription → kept as-is (user may
@@ -37,9 +37,12 @@ class UpdateSubscription {
 
     for (final newSrv in fresh) {
       final grouped = newSrv.copyWith(sourceGroup: groupKey);
-      // Match by (address, port) — the stable identity of a Marzban server.
+      // Match by (address, port, protocol) — stable identity per Marzban node.
       final match = existing.where(
-        (e) => e.address == newSrv.address && e.port == newSrv.port,
+        (e) =>
+            e.address == newSrv.address &&
+            e.port == newSrv.port &&
+            e.protocol == newSrv.protocol,
       ).firstOrNull;
 
       if (match == null) {
@@ -62,6 +65,11 @@ class UpdateSubscription {
           network:     grouped.network,
           serviceName: grouped.serviceName,
           sourceGroup: groupKey,
+          protocol:    grouped.protocol,
+          wsPath:      grouped.wsPath,
+          wsHost:      grouped.wsHost,
+          alterId:     grouped.alterId,
+          encryption:  grouped.encryption,
           addedAt:     match.addedAt,
         );
         await _serverRepository.addServer(updated);
@@ -93,5 +101,10 @@ class UpdateSubscription {
       a.serverName  != b.serverName  ||
       a.flow        != b.flow        ||
       a.network     != b.network     ||
-      a.serviceName != b.serviceName;
+      a.serviceName != b.serviceName ||
+      a.protocol    != b.protocol    ||
+      a.wsPath      != b.wsPath      ||
+      a.wsHost      != b.wsHost      ||
+      a.alterId     != b.alterId     ||
+      a.encryption  != b.encryption;
 }

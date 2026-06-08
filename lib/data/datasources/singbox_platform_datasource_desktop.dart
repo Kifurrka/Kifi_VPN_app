@@ -63,6 +63,40 @@ class SingBoxPlatformDatasourceDesktop implements SingBoxPlatformDatasource {
   }
 
   @override
+  Future<String> getCoreLog() async => '';
+
+  @override
+  Future<bool> isVpnActiveForProbe() async {
+    final status = await _coreService.getStatus();
+    return status == 'connected' || status == 'connecting';
+  }
+
+  @override
+  Future<void> applyEphemeralProxy({required String configJson}) async {
+    try {
+      await _coreService.applyEphemeralProxy(configJson);
+    } catch (e, st) {
+      _logError('applyEphemeralProxy failed: $e\n$st');
+      throw VpnException(e.toString());
+    }
+  }
+
+  @override
+  Future<void> stopEphemeralProxy() => _coreService.stopEphemeralProxy();
+
+  @override
+  Future<Map<String, int?>> urlTestAllDelays({
+    required String groupTag,
+    required List<String> outboundTags,
+    Duration timeout = const Duration(seconds: 30),
+  }) =>
+      _coreService.urlTestAllDelays(
+        groupTag: groupTag,
+        outboundTags: outboundTags,
+        timeout: timeout,
+      );
+
+  @override
   Future<void> reloadVpn({required String config}) async {
     _log('reloadVpn');
     try {

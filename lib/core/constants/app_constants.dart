@@ -33,20 +33,22 @@ class AppConstants {
   // Anti-DPI / connection settings keys
   static const String antiDpiMtuKey = 'anti_dpi_mtu';
   static const String fragmentEnabledKey = 'fragment_enabled';
-  static const String fragmentLengthKey = 'fragment_length';
-  static const String fragmentIntervalKey = 'fragment_interval';
 
   // Anti-DPI defaults
   static const int defaultMtu = 1500;
-  static const String defaultFragmentLength = '10-20';
-  static const String defaultFragmentInterval = '10-20';
 
   // Subscription auto-update keys
   static const String subscriptionUrlKey        = 'subscription_url';
   static const String subscriptionLastUpdateKey = 'subscription_last_update';
+  static const String subscriptionRefreshIntervalKey = 'subscription_refresh_interval_min';
 
   // How old a subscription must be before auto-refresh triggers (in minutes)
   static const int subscriptionRefreshIntervalMin = 60;
+
+  /// User-selectable subscription auto-refresh intervals (minutes). 0 = off.
+  static const List<int> subscriptionRefreshIntervalOptions = [
+    0, 15, 30, 60, 180, 360, 1440,
+  ];
 
   // sing-box TUN config
   static const String tunAddress  = '172.19.0.1/30';
@@ -54,4 +56,13 @@ class AppConstants {
   static const int tunMtu = 1420;
   static const int dnsPort = 6450;
   static const int mixedPort = 6480;
+
+  // Dev settings (urltest probes)
+  static const String devSettingsPingTargetKey = 'dev_ping_target';
+  static const String devSettingsCustomPingUrlKey = 'dev_custom_ping_url';
+  static const String devSettingsUrlTestTimeoutKey = 'dev_urltest_timeout_sec';
+  static const String devSettingsUnlockedKey = 'dev_settings_unlocked';
+
+  /// sing-box urltest group tag for batch latency probes.
+  static const String urlTestGroupTag = 'latency-test';
 }

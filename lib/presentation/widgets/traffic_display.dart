@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 
+/// Matches [_HomePanel.height] on the Home screen.
+const double kHomePanelHeight = 76;
+
 class TrafficDisplay extends StatelessWidget {
   final int uploadBytesPerSec;
   final int downloadBytesPerSec;
@@ -12,7 +15,7 @@ class TrafficDisplay extends StatelessWidget {
   });
 
   String _format(int bytesPerSec) {
-    if (bytesPerSec < 1024) return '${bytesPerSec} B/s';
+    if (bytesPerSec < 1024) return '$bytesPerSec B/s';
     if (bytesPerSec < 1024 * 1024) {
       return '${(bytesPerSec / 1024).toStringAsFixed(1)} KB/s';
     }
@@ -23,37 +26,41 @@ class TrafficDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        color: colors.card.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: colors.border),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _TrafficItem(
-              icon: Icons.arrow_upward_rounded,
-              label: 'TX',
-              value: _format(uploadBytesPerSec),
-              color: AppColors.accent,
+    return SizedBox(
+      height: kHomePanelHeight,
+      width: double.infinity,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.card.withValues(alpha: 0.85),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _TrafficItem(
+                icon: Icons.arrow_upward_rounded,
+                label: 'TX',
+                value: _format(uploadBytesPerSec),
+                color: AppColors.accent,
+              ),
             ),
-          ),
-          Container(
-            width: 1,
-            height: 40,
-            color: colors.border,
-          ),
-          Expanded(
-            child: _TrafficItem(
-              icon: Icons.arrow_downward_rounded,
-              label: 'RX',
-              value: _format(downloadBytesPerSec),
-              color: AppColors.primary,
+            Container(
+              width: 1,
+              height: 36,
+              color: colors.border,
             ),
-          ),
-        ],
+            Expanded(
+              child: _TrafficItem(
+                icon: Icons.arrow_downward_rounded,
+                label: 'RX',
+                value: _format(downloadBytesPerSec),
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -75,13 +82,14 @@ class _TrafficItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: color, size: 14),
-            const SizedBox(width: 6),
+            Icon(icon, color: color, size: 13),
+            const SizedBox(width: 4),
             Text(
               label,
               style: AppTypography.label(
@@ -92,10 +100,13 @@ class _TrafficItem extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           value,
-          style: AppTypography.mono(value, color: color, size: 15),
+          style: AppTypography.mono(value, color: color, size: 13),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
         ),
       ],
     );

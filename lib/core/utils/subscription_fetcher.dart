@@ -2,19 +2,25 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:vless_vpn_app/core/errors/exceptions.dart';
 import 'package:vless_vpn_app/core/utils/vless_parser.dart';
+import 'package:vless_vpn_app/core/utils/vmess_parser.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 
 /// Fetches a Marzban/V2ray subscription URL and returns a list of [Server]s.
 ///
 /// Subscription URL format: http(s)://host:port/sub/<token>
-/// Response: base64-encoded string where each line is a proxy link (vless://, etc.)
+/// Response: base64-encoded string where each line is a proxy link (vless://, vmess://, etc.)
 class SubscriptionFetcher {
   final Dio _dio;
-  final VlessParser _parser;
+  final VlessParser _vlessParser;
+  final VmessParser _vmessParser;
 
-  SubscriptionFetcher({Dio? dio, VlessParser? parser})
-      : _dio = dio ?? Dio(),
-        _parser = parser ?? const VlessParser();
+  SubscriptionFetcher({
+    Dio? dio,
+    VlessParser? vlessParser,
+    VmessParser? vmessParser,
+  })  : _dio = dio ?? Dio(),
+        _vlessParser = vlessParser ?? const VlessParser(),
+        _vmessParser = vmessParser ?? const VmessParser();
 
   /// Fetches the subscription URL and returns all parseable [Server]s.
   /// Throws [SubscriptionException] on network or parse failure.
@@ -50,19 +56,20 @@ class SubscriptionFetcher {
       final servers = <Server>[];
       for (final line in lines) {
         final trimmed = line.trim();
-        if (trimmed.startsWith('vless://')) {
-          try {
-            servers.add(_parser.parse(trimmed));
-          } catch (_) {
-            // Skip individual malformed links
+        try {
+          if (trimmed.startsWith('vless://')) {
+            servers.add(_vlessParser.parse(trimmed));
+          } else if (trimmed.toLowerCase().startsWith('vmess://')) {
+            servers.add(_vmessParser.parse(trimmed));
           }
+        } catch (_) {
+          // Skip individual malformed links
         }
-        // Future: add trojan://, ss://, etc.
       }
 
       if (servers.isEmpty) {
         throw SubscriptionException(
-            'Subscription contained no VLESS Reality servers');
+            'Subscription contained no VLESS or VMess proxy links');
       }
 
       return servers;

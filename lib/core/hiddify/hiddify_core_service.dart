@@ -9,11 +9,13 @@ import 'package:vless_vpn_app/core/hiddify/core_interface/core_interface_desktop
 import 'package:vless_vpn_app/core/hiddify/core_interface/core_interface_helper.dart';
 import 'package:vless_vpn_app/core/hiddify/generated/v2/hcommon/common.pb.dart';
 import 'package:vless_vpn_app/core/hiddify/generated/v2/hcore/hcore.pb.dart';
-import 'package:vless_vpn_app/core/hiddify/generated/v2/hcore/hcore.pbenum.dart';
 import 'package:vless_vpn_app/core/hiddify/generated/v2/hcore/hcore_service.pbgrpc.dart';
 
 class HiddifyCoreService {
   static const _tag = 'HiddifyCoreService';
+
+  /// Serializes ephemeral proxy sessions — core cannot start/stop in parallel.
+  static Future<void> _ephemeralProxyGate = Future.value();
 
   // On macOS the dylib must run in a separate privileged process (HiddifyCoreHelper)
   // because creating a utun device requires root.  On Windows the dylib is
@@ -126,5 +128,145 @@ class HiddifyCoreService {
         ? response.message
         : response.messageType.name;
     throw StateError('Failed to $action VPN: $message');
+  }
+
+  bool _ephemeralProxyActive = false;
+
+  /// Starts or hot-reloads a proxy-only sing-box config (mixed inbound).
+  Future<void> applyEphemeralProxy(String configJson) async {
+    final previous = _ephemeralProxyGate;
+    final release = Completer<void>();
+    _ephemeralProxyGate = release.future;
+    await previous;
+    try {
+      await _applyEphemeralProxyImpl(configJson);
+    } finally {
+      release.complete();
+    }
+  }
+
+  Future<void> stopEphemeralProxy() async {
+    final previous = _ephemeralProxyGate;
+    final release = Completer<void>();
+    _ephemeralProxyGate = release.future;
+    await previous;
+    try {
+      await _stopEphemeralProxyImpl();
+    } finally {
+      release.complete();
+    }
+  }
+
+  Future<void> _applyEphemeralProxyImpl(String configJson) async {
+    await ensureInitialized();
+
+    final status = await getStatus();
+    if (status == 'connected' || status == 'connecting') {
+      throw StateError('VPN active');
+    }
+
+    final request = StartRequest(
+      configContent: configJson,
+      enableRawConfig: true,
+      configName: 'ephemeral-proxy',
+      disableMemoryLimit: true,
+      delayStart: _ephemeralProxyActive,
+    );
+
+    final response = _ephemeralProxyActive
+        ? await client.restart(request)
+        : await client.start(request);
+    _ensureOk(response, 'apply ephemeral proxy');
+    _ephemeralProxyActive = true;
+  }
+
+  Future<void> _stopEphemeralProxyImpl() async {
+    if (!_initialized || !_ephemeralProxyActive) return;
+    try {
+      await client.stop(Empty());
+      await Future<void>.delayed(const Duration(milliseconds: 1000));
+    } on GrpcError catch (e) {
+      if (e.code != StatusCode.unknown) rethrow;
+    } finally {
+      _ephemeralProxyActive = false;
+    }
+  }
+
+  /// Triggers urltest on [groupTag] and polls until every [outboundTag] has a delay.
+  Future<Map<String, int?>> urlTestAllDelays({
+    required String groupTag,
+    required List<String> outboundTags,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final previous = _ephemeralProxyGate;
+    final release = Completer<void>();
+    _ephemeralProxyGate = release.future;
+    await previous;
+    try {
+      return await _urlTestAllDelaysImpl(
+        groupTag: groupTag,
+        outboundTags: outboundTags,
+        timeout: timeout,
+      );
+    } finally {
+      release.complete();
+    }
+  }
+
+  Future<Map<String, int?>> _urlTestAllDelaysImpl({
+    required String groupTag,
+    required List<String> outboundTags,
+    required Duration timeout,
+  }) async {
+    await ensureInitialized();
+    if (!_ephemeralProxyActive) {
+      throw StateError('Ephemeral proxy not active');
+    }
+
+    await client.urlTest(UrlTestRequest(tag: groupTag));
+
+    final pending = outboundTags.toSet();
+    final results = <String, int?>{for (final tag in outboundTags) tag: null};
+
+    StreamSubscription<OutboundGroupList>? sub;
+
+    try {
+      final completer = Completer<void>();
+
+      sub = client.outboundsInfo(Empty()).listen((groups) {
+        for (final tag in outboundTags) {
+          if (!pending.contains(tag)) continue;
+          final delay = _findUrlTestDelay(groups, tag);
+          if (delay != null && delay > 0) {
+            results[tag] = delay;
+            pending.remove(tag);
+          }
+        }
+        if (pending.isEmpty && !completer.isCompleted) {
+          completer.complete();
+        }
+      });
+
+      await completer.future.timeout(
+        timeout,
+        onTimeout: () {},
+      );
+    } finally {
+      await sub?.cancel();
+    }
+
+    return results;
+  }
+
+  int? _findUrlTestDelay(OutboundGroupList groups, String outboundTag) {
+    for (final group in groups.items) {
+      for (final item in group.items) {
+        if (item.tag == outboundTag && item.hasUrlTestDelay()) {
+          final delay = item.urlTestDelay;
+          return delay > 0 ? delay : null;
+        }
+      }
+    }
+    return null;
   }
 }

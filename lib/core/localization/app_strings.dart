@@ -64,6 +64,10 @@ abstract class AppStrings {
   String get refreshSubscription;
   String get add;
   String get pingAll;
+  String get pingTargetLabel;
+  String get pingTargetTelegram;
+  String get pingTargetGoogle;
+  String get targetPingSkippedVpn;
   String get pinging;
   String get noNodesTitle;
   String get noNodesSubtitle;
@@ -75,12 +79,17 @@ abstract class AppStrings {
   String removed(String name);
   String get undo;
   String get disconnectBeforeSwitching;
+  String get collapseGroup;
+  String get expandGroup;
+  String get switchingNode;
   String get directLinks;
   String get subscriptionGroup;
   String serverCount(int count);
   String get retry;
   String get deleteSubscription;
   String get deleteSubscriptionConfirm;
+  String deleteGroupConfirm(int count);
+  String get deleteDirectLinks;
   String get delete;
   String get cancel;
   String get nothingToImport;
@@ -109,14 +118,27 @@ abstract class AppStrings {
   String get mtuSubtitle;
   String get fragment;
   String get fragmentSubtitle;
-  String get fragmentLength;
-  String get fragmentInterval;
   String get pinEnabledApps;
   String get pinEnabledAppsSubtitle;
+  String get subscriptionsSection;
+  String get subscriptionRefreshInterval;
+  String subscriptionRefreshIntervalLabel(int minutes);
   String get systemInfoSection;
   String get version;
   String get engine;
   String get protocol;
+
+  // ── Dev settings ─────────────────────────────────────────────────────
+  String get devSettingsTitle;
+  String get devSettingsPingSection;
+  String get devSettingsCustomUrlSection;
+  String get devSettingsCustomUrlLabel;
+  String get devSettingsCustomUrlHint;
+  String get devSettingsCustomUrlHelp;
+  String get devSettingsTimeoutSection;
+  String get devSettingsTimeoutLabel;
+  String get backToSettings;
+  String get devSettingsUnlocked;
 
   // ── Add server sheet ─────────────────────────────────────────────────
   String get addNodeTitle;
@@ -132,6 +154,13 @@ abstract class AppStrings {
   String get invalidLink;
   String get importSubscription;
   String get paste;
+
+  // ── Logs ─────────────────────────────────────────────────────────────
+  String get logs;
+  String get logsEmpty;
+  String get logsRefresh;
+  String get logsCopy;
+  String get logsUnavailable;
 }
 
 class AppStringsEn extends AppStrings {
@@ -179,11 +208,20 @@ class AppStringsEn extends AppStrings {
   @override
   String get pingAll => 'Ping All';
   @override
+  String get pingTargetLabel => 'Target site';
+  @override
+  String get pingTargetTelegram => 'Telegram';
+  @override
+  String get pingTargetGoogle => 'Google';
+  @override
+  String get targetPingSkippedVpn =>
+      'Target-site ping skipped while VPN is connected';
+  @override
   String get pinging => 'Pinging…';
   @override
   String get noNodesTitle => 'NO NODES';
   @override
-  String get noNodesSubtitle => 'Add a vless:// link or subscription URL';
+  String get noNodesSubtitle => 'Add a vless://, vmess:// link or subscription URL';
   @override
   String get addNode => 'Add Node';
   @override
@@ -201,6 +239,12 @@ class AppStringsEn extends AppStrings {
   @override
   String get disconnectBeforeSwitching => 'Disconnect before switching nodes';
   @override
+  String get collapseGroup => 'Collapse';
+  @override
+  String get expandGroup => 'Expand';
+  @override
+  String get switchingNode => 'Switching node…';
+  @override
   String get directLinks => 'DIRECT LINKS';
   @override
   String get subscriptionGroup => 'SUBSCRIPTION';
@@ -213,6 +257,11 @@ class AppStringsEn extends AppStrings {
   @override
   String get deleteSubscriptionConfirm =>
       'Delete this subscription and all of its nodes?';
+  @override
+  String deleteGroupConfirm(int count) =>
+      'Delete this profile and all $count server${count == 1 ? '' : 's'}?';
+  @override
+  String get deleteDirectLinks => 'Delete all direct links';
   @override
   String get delete => 'Delete';
   @override
@@ -267,16 +316,28 @@ class AppStringsEn extends AppStrings {
   @override
   String get fragment => 'Fragment';
   @override
-  String get fragmentSubtitle => 'Split TLS ClientHello to bypass DPI';
-  @override
-  String get fragmentLength => 'Fragment Length';
-  @override
-  String get fragmentInterval => 'Fragment Interval';
+  String get fragmentSubtitle =>
+      'Enable TLS ClientHello fragmentation (tls.fragment: true)';
   @override
   String get pinEnabledApps => 'Pin enabled apps on top';
   @override
   String get pinEnabledAppsSubtitle =>
       'Keep selected apps at the top of the list';
+  @override
+  String get subscriptionsSection => 'SUBSCRIPTIONS';
+  @override
+  String get subscriptionRefreshInterval => 'Subscription auto-refresh';
+  @override
+  String subscriptionRefreshIntervalLabel(int minutes) => switch (minutes) {
+        0 => 'Off',
+        15 => 'Every 15 min',
+        30 => 'Every 30 min',
+        60 => 'Every 1 hour',
+        180 => 'Every 3 hours',
+        360 => 'Every 6 hours',
+        1440 => 'Every 24 hours',
+        _ => 'Every $minutes min',
+      };
   @override
   String get systemInfoSection => 'SYSTEM INFO';
   @override
@@ -287,6 +348,28 @@ class AppStringsEn extends AppStrings {
   String get protocol => 'Protocol';
 
   @override
+  String get devSettingsTitle => 'Dev Settings';
+  @override
+  String get devSettingsPingSection => 'Default ping target';
+  @override
+  String get devSettingsCustomUrlSection => 'Custom test URL';
+  @override
+  String get devSettingsCustomUrlLabel => 'Override URL';
+  @override
+  String get devSettingsCustomUrlHint => 'https://example.com/generate_204';
+  @override
+  String get devSettingsCustomUrlHelp =>
+      'Leave empty to use the preset URL for the selected target.';
+  @override
+  String get devSettingsTimeoutSection => 'Urltest timeout';
+  @override
+  String get devSettingsTimeoutLabel => 'Timeout';
+  @override
+  String get backToSettings => 'Back to Settings';
+  @override
+  String get devSettingsUnlocked => 'Developer settings unlocked';
+
+  @override
   String get addNodeTitle => 'ADD NODE';
   @override
   String get subBadge => 'SUB';
@@ -294,26 +377,37 @@ class AppStringsEn extends AppStrings {
   String get importAllNodes => 'Import all nodes from subscription endpoint';
   @override
   String get vlessOrSubDescription =>
-      'vless:// link or http(s):// subscription URL';
+      'vless://, vmess:// link or http(s):// subscription URL';
   @override
   String get subHint => 'http://host:port/sub/<token>';
   @override
-  String get vlessHint => 'vless://uuid@host:port?security=reality&...';
+  String get vlessHint => 'vless:// or vmess:// link';
   @override
   String get allNodesGrouped =>
-      'All VLESS nodes will be grouped under subscription';
+      'All proxy nodes will be grouped under subscription';
   @override
   String get clipboardEmpty => 'Clipboard is empty';
   @override
-  String get pasteVlessOrSub => 'Paste vless:// or subscription URL';
+  String get pasteVlessOrSub => 'Paste vless://, vmess:// or subscription URL';
   @override
   String get noServersFound => 'No servers found. Check subscription URL.';
   @override
-  String get invalidLink => 'Invalid link. Check vless:// format.';
+  String get invalidLink => 'Invalid link. Check vless:// or vmess:// format.';
   @override
   String get importSubscription => 'Import Subscription';
   @override
   String get paste => 'Paste';
+
+  @override
+  String get logs => 'Logs';
+  @override
+  String get logsEmpty => 'Log file not found or empty';
+  @override
+  String get logsRefresh => 'Refresh';
+  @override
+  String get logsCopy => 'Copy';
+  @override
+  String get logsUnavailable => 'Logs available on Android';
 }
 
 class AppStringsRu extends AppStrings {
@@ -361,11 +455,20 @@ class AppStringsRu extends AppStrings {
   @override
   String get pingAll => 'Пинг всех';
   @override
+  String get pingTargetLabel => 'Целевой сайт';
+  @override
+  String get pingTargetTelegram => 'Telegram';
+  @override
+  String get pingTargetGoogle => 'Google';
+  @override
+  String get targetPingSkippedVpn =>
+      'Пинг до целевого сайта пропущен — VPN подключён';
+  @override
   String get pinging => 'Проверка…';
   @override
   String get noNodesTitle => 'НЕТ СЕРВЕРОВ';
   @override
-  String get noNodesSubtitle => 'Добавьте vless:// ссылку или URL подписки';
+  String get noNodesSubtitle => 'Добавьте vless://, vmess:// ссылку или URL подписки';
   @override
   String get addNode => 'Добавить сервер';
   @override
@@ -384,6 +487,12 @@ class AppStringsRu extends AppStrings {
   String get disconnectBeforeSwitching =>
       'Отключитесь перед сменой сервера';
   @override
+  String get collapseGroup => 'Свернуть';
+  @override
+  String get expandGroup => 'Развернуть';
+  @override
+  String get switchingNode => 'Переключение сервера…';
+  @override
   String get directLinks => 'ПРЯМЫЕ ССЫЛКИ';
   @override
   String get subscriptionGroup => 'ПОДПИСКА';
@@ -396,6 +505,11 @@ class AppStringsRu extends AppStrings {
   @override
   String get deleteSubscriptionConfirm =>
       'Удалить эту подписку и все её серверы?';
+  @override
+  String deleteGroupConfirm(int count) =>
+      'Удалить профиль и все $count сервер(ов)?';
+  @override
+  String get deleteDirectLinks => 'Удалить все прямые ссылки';
   @override
   String get delete => 'Удалить';
   @override
@@ -453,16 +567,28 @@ class AppStringsRu extends AppStrings {
   @override
   String get fragment => 'Фрагментация';
   @override
-  String get fragmentSubtitle => 'Разбивать TLS ClientHello для обхода DPI';
-  @override
-  String get fragmentLength => 'Длина фрагмента';
-  @override
-  String get fragmentInterval => 'Интервал фрагмента';
+  String get fragmentSubtitle =>
+      'Фрагментация TLS ClientHello (tls.fragment: true)';
   @override
   String get pinEnabledApps => 'Закреплять выбранные сверху';
   @override
   String get pinEnabledAppsSubtitle =>
       'Держать выбранные приложения вверху списка';
+  @override
+  String get subscriptionsSection => 'ПОДПИСКИ';
+  @override
+  String get subscriptionRefreshInterval => 'Период автообновления подписок';
+  @override
+  String subscriptionRefreshIntervalLabel(int minutes) => switch (minutes) {
+        0 => 'Выкл',
+        15 => 'Каждые 15 мин',
+        30 => 'Каждые 30 мин',
+        60 => 'Каждый час',
+        180 => 'Каждые 3 ч',
+        360 => 'Каждые 6 ч',
+        1440 => 'Каждые 24 ч',
+        _ => 'Каждые $minutes мин',
+      };
   @override
   String get systemInfoSection => 'О СИСТЕМЕ';
   @override
@@ -473,6 +599,28 @@ class AppStringsRu extends AppStrings {
   String get protocol => 'Протокол';
 
   @override
+  String get devSettingsTitle => 'Dev Settings';
+  @override
+  String get devSettingsPingSection => 'Цель пинга по умолчанию';
+  @override
+  String get devSettingsCustomUrlSection => 'Свой URL для теста';
+  @override
+  String get devSettingsCustomUrlLabel => 'URL';
+  @override
+  String get devSettingsCustomUrlHint => 'https://example.com/generate_204';
+  @override
+  String get devSettingsCustomUrlHelp =>
+      'Оставьте пустым, чтобы использовать URL выбранной цели.';
+  @override
+  String get devSettingsTimeoutSection => 'Таймаут urltest';
+  @override
+  String get devSettingsTimeoutLabel => 'Таймаут';
+  @override
+  String get backToSettings => 'Назад в настройки';
+  @override
+  String get devSettingsUnlocked => 'Dev Settings разблокированы';
+
+  @override
   String get addNodeTitle => 'ДОБАВИТЬ СЕРВЕР';
   @override
   String get subBadge => 'ПОДПИСКА';
@@ -480,24 +628,35 @@ class AppStringsRu extends AppStrings {
   String get importAllNodes => 'Импортировать все серверы из подписки';
   @override
   String get vlessOrSubDescription =>
-      'vless:// ссылка или http(s):// URL подписки';
+      'vless://, vmess:// ссылка или http(s):// URL подписки';
   @override
   String get subHint => 'http://host:port/sub/<token>';
   @override
-  String get vlessHint => 'vless://uuid@host:port?security=reality&...';
+  String get vlessHint => 'vless:// или vmess:// ссылка';
   @override
   String get allNodesGrouped =>
-      'Все VLESS серверы будут сгруппированы по подписке';
+      'Все серверы будут сгруппированы по подписке';
   @override
   String get clipboardEmpty => 'Буфер обмена пуст';
   @override
-  String get pasteVlessOrSub => 'Вставьте vless:// или URL подписки';
+  String get pasteVlessOrSub => 'Вставьте vless://, vmess:// или URL подписки';
   @override
   String get noServersFound => 'Серверы не найдены. Проверьте URL подписки.';
   @override
-  String get invalidLink => 'Неверная ссылка. Проверьте формат vless://.';
+  String get invalidLink => 'Неверная ссылка. Проверьте формат vless:// или vmess://.';
   @override
   String get importSubscription => 'Импортировать подписку';
   @override
   String get paste => 'Вставить';
+
+  @override
+  String get logs => 'Логи';
+  @override
+  String get logsEmpty => 'Файл логов не найден или пуст';
+  @override
+  String get logsRefresh => 'Обновить';
+  @override
+  String get logsCopy => 'Копировать';
+  @override
+  String get logsUnavailable => 'Логи доступны на Android';
 }

@@ -10,6 +10,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:vless_vpn_app/app.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
+import 'package:vless_vpn_app/data/datasources/installed_apps_datasource.dart';
 import 'package:vless_vpn_app/core/platform/desktop_shell.dart';
 import 'package:vless_vpn_app/core/platform/platform_utils.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
@@ -48,6 +49,10 @@ Future<void> main() async {
   _initDeepLinks();
 
   runApp(const App());
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(sl<InstalledAppsDatasource>().warmCache());
+  });
 
   if (isDesktopVpn) {
     // Start tray + core init AFTER runApp so the UI renders before any
@@ -103,7 +108,7 @@ String? _extractIncomingLink(Uri uri, VlessParser parser) {
     if (raw != null && raw.isNotEmpty) {
       return raw;
     }
-  } else if (uri.scheme == 'vless') {
+  } else if (uri.scheme == 'vless' || uri.scheme == 'vmess') {
     return uri.toString();
   } else if (SubscriptionFetcher.isSubscriptionUrl(uri.toString())) {
     return uri.toString();

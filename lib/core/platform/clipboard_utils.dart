@@ -1,6 +1,70 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
+
+/// Result of parsing the clipboard for an importable VPN link.
+class ClipboardImportResult {
+  final String? link;
+  final String? subscription;
+
+  const ClipboardImportResult({this.link, this.subscription});
+
+  bool get isValid => link != null || subscription != null;
+}
+
+/// Extracts the first vless:// link from mixed clipboard text.
+String? extractVlessLink(String text) {
+  final match = RegExp(r'vless://\S+', caseSensitive: false)
+      .firstMatch(text.trim());
+  return match?.group(0);
+}
+
+/// Extracts the first vmess:// link from mixed clipboard text.
+String? extractVmessLink(String text) {
+  final match = RegExp(r'vmess://\S+', caseSensitive: false)
+      .firstMatch(text.trim());
+  return match?.group(0);
+}
+
+/// Extracts the first http(s) subscription URL from mixed clipboard text.
+String? extractSubscriptionUrl(String text) {
+  final matches = RegExp(r'https?://\S+', caseSensitive: false).allMatches(text);
+  for (final match in matches) {
+    final url = match.group(0);
+    if (url != null && SubscriptionFetcher.isSubscriptionUrl(url)) {
+      return url;
+    }
+  }
+  return null;
+}
+
+/// Reads the clipboard and returns a recognized import target, if any.
+Future<ClipboardImportResult> readImportableFromClipboard() async {
+  final text = await readClipboardText();
+  if (text == null || text.trim().isEmpty) {
+    return const ClipboardImportResult();
+  }
+
+  final trimmed = text.trim();
+  if (SubscriptionFetcher.isSubscriptionUrl(trimmed)) {
+    return ClipboardImportResult(subscription: trimmed);
+  }
+  if (trimmed.startsWith('vless://') || trimmed.toLowerCase().startsWith('vmess://')) {
+    return ClipboardImportResult(link: trimmed);
+  }
+
+  final sub = extractSubscriptionUrl(trimmed);
+  if (sub != null) return ClipboardImportResult(subscription: sub);
+
+  final vless = extractVlessLink(trimmed);
+  if (vless != null) return ClipboardImportResult(link: vless);
+
+  final vmess = extractVmessLink(trimmed);
+  if (vmess != null) return ClipboardImportResult(link: vmess);
+
+  return const ClipboardImportResult();
+}
 
 /// Reads text from the clipboard.
 ///

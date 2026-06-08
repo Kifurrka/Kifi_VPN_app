@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/core/utils/vless_parser.dart';
+import 'package:vless_vpn_app/core/utils/vmess_parser.dart';
+import 'package:vless_vpn_app/domain/entities/server.dart';
 
 void main() {
   const parser = VlessParser();
@@ -58,6 +60,44 @@ void main() {
       expect(server.shortId, isEmpty);
       expect(server.name, contains('VLESS'));
       expect(server.name, contains('tg_1384041458_1780675347'));
+    });
+
+    test('parses mixed vless + vmess subscription body', () {
+      final vmessJson = {
+        'v': '2',
+        'ps': 'VMess Node',
+        'add': 'vmess.host',
+        'port': '443',
+        'id': '550e8400-e29b-41d4-a716-446655440099',
+        'aid': '0',
+        'scy': 'auto',
+        'net': 'ws',
+        'path': '/',
+        'tls': 'tls',
+        'sni': 'vmess.host',
+      };
+      final vmessLine =
+          'vmess://${base64.encode(utf8.encode(jsonEncode(vmessJson)))}';
+      final vlessLine = decodeSubscriptionBody(k1f1SubscriptionBody).first;
+      final mixedBody = base64.encode(utf8.encode('$vlessLine\n$vmessLine'));
+
+      final lines = decodeSubscriptionBody(mixedBody);
+      expect(lines, hasLength(2));
+
+      final servers = <Server>[];
+      for (final line in lines) {
+        final trimmed = line.trim();
+        if (trimmed.startsWith('vless://')) {
+          servers.add(parser.parse(trimmed));
+        } else if (trimmed.toLowerCase().startsWith('vmess://')) {
+          servers.add(const VmessParser().parse(trimmed));
+        }
+      }
+
+      expect(servers, hasLength(2));
+      expect(servers.where((s) => s.isVless), hasLength(1));
+      expect(servers.where((s) => s.isVmess), hasLength(1));
+      expect(servers.last.address, 'vmess.host');
     });
   });
 }
