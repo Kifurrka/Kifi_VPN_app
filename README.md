@@ -143,65 +143,58 @@ vpnapp://add?link=vless%3A%2F%2F...
 
 ## Интерфейс
 
-Скриншоты кладутся в [`docs/screenshots/`](docs/screenshots/). Ниже — плейсхолдеры: замените пути на реальные файлы или URL.
 
 ### Главный экран (Home)
 
 <!-- SCREENSHOT: docs/screenshots/home.png -->
-![Главный экран — кнопка подключения, трафик, VK plaque](docs/screenshots/home.png)
+![Главный экран — кнопка подключения, трафик, VK plaque](docs/screenshots/homeScreenshot_20260706_205926.jpg)
 
 *Вставить: Home после выбора сервера — видны статус подключения, upload/download и рекомендованный узел.*
 
 ### Узлы (Servers)
 
 <!-- SCREENSHOT: docs/screenshots/servers.png -->
-![Экран узлов — подписки, ping badges, сортировка](docs/screenshots/servers.png)
+![Экран узлов — подписки, ping badges, сортировка](docs/screenshots/nodesScreenshot_20260706_205940.jpg)
 
 *Вставить: список узлов с группами подписок и цветными badge пинга.*
 
 ### Добавление сервера
 
 <!-- SCREENSHOT: docs/screenshots/add_server.png -->
-![Bottom sheet добавления — ссылка или subscription URL](docs/screenshots/add_server.png)
+![Bottom sheet добавления — ссылка или subscription URL](docs/screenshots/addScreenshot_20260706_205959.jpg)
 
 *Вставить: sheet «+» с полем для `vless://` / URL подписки.*
 
 ### VK TURN
 
 <!-- SCREENSHOT: docs/screenshots/vk_turn.png -->
-![Карточка VK TURN — профиль и параметры туннеля](docs/screenshots/vk_turn.png)
+![Окно VK Captcha](docs/screenshots/capchaScreenshot_20260706_210116.jpg)
+![Карточка VK TURN — профиль и параметры туннеля](docs/screenshots/connectedvkScreenshot_20260706_210139.jpg)
 
 *Вставить: секция VK TURN на Nodes — tunnel config, connect, статус фаз.*
 
 ### Split tunnel
 
 <!-- SCREENSHOT: docs/screenshots/split_tunnel.png -->
-![Split tunnel — режим include/exclude и список приложений](docs/screenshots/split_tunnel.png)
+![Split tunnel — режим include/exclude и список приложений](docs/screenshots/splitScreenshot_20260706_210150.jpg)
 
 *Вставить: экран split tunnel с переключателем режима и списком apps.*
 
 ### Настройки
 
 <!-- SCREENSHOT: docs/screenshots/settings.png -->
-![Настройки — подписка, ping, вход в dev/TSPU](docs/screenshots/settings.png)
+![Настройки — подписка, ping, вход в dev/TSPU](docs/screenshots/settingsScreenshot_20260706_210204.jpg)
+![Dev settings](docs/screenshots/devsetScreenshot_20260706_210242.jpg)
 
-*Вставить: Settings с блоками подписки, ping и ссылками на расширенные экраны.*
-
-### Desktop (tray)
-
-<!-- SCREENSHOT: docs/screenshots/desktop_tray.png -->
-![Desktop — окно приложения и иконка в system tray](docs/screenshots/desktop_tray.png)
-
-*Вставить: Windows или macOS — главное окно + tray при активном VPN.*
 
 <details>
 <summary>Дополнительные скриншоты (опционально)</summary>
 
 | Файл | Содержание |
 |------|------------|
-| `docs/screenshots/vk_turn_calibration.png` | Страница калибровки MTU |
-| `docs/screenshots/tspu_audit.png` | TSPU Network Audit — отчёт |
-| `docs/screenshots/logs.png` | Экран логов sing-box |
+| `docs/screenshots/auditScreenshot_20260706_210312.jpg` | TSPU Network Audit |
+| `docs/screenshots/auditresScreenshot_20260706_210318.jpg` | TSPU Network Audit - отчет |
+| `docs/screenshots/applogs.png` | Экран логов sing-box |
 
 </details>
 
@@ -272,26 +265,6 @@ cd go_plugin/vk_turn_proxy
 flutter run
 # или
 flutter build apk --release
-```
-
-### Windows
-
-```powershell
-./scripts/prepare_windows_libs.ps1   # hiddify-core.dll, wintun.dll → native/windows/bin/
-flutter pub get
-flutter run -d windows               # UAC для TUN
-flutter build windows --release
-# Артефакт: build/windows/x64/runner/Release/kifi_vpn.exe
-```
-
-Другие VPN-клиенты (WireGuard и т.п.) могут конфликтовать с wintun. Deep link `vpnapp://` — [`scripts/register_vpnapp_protocol.reg`](scripts/register_vpnapp_protocol.reg).
-
-### macOS
-
-```bash
-./scripts/prepare_macos_libs.sh      # hiddify-core.dylib → native/macos/bin/
-flutter pub get
-flutter run -d macos                 # Debug: UI без admin relaunch
 ```
 
 **VPN connect требует Release** (admin для TUN):
