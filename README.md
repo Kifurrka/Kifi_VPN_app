@@ -149,21 +149,18 @@ vpnapp://add?link=vless%3A%2F%2F...
 <!-- SCREENSHOT: docs/screenshots/home.png -->
 ![Главный экран — кнопка подключения, трафик, VK plaque](docs/screenshots/homeScreenshot_20260706_205926.jpg)
 
-*Вставить: Home после выбора сервера — видны статус подключения, upload/download и рекомендованный узел.*
 
 ### Узлы (Servers)
 
 <!-- SCREENSHOT: docs/screenshots/servers.png -->
 ![Экран узлов — подписки, ping badges, сортировка](docs/screenshots/nodesScreenshot_20260706_205940.jpg)
 
-*Вставить: список узлов с группами подписок и цветными badge пинга.*
 
 ### Добавление сервера
 
 <!-- SCREENSHOT: docs/screenshots/add_server.png -->
 ![Bottom sheet добавления — ссылка или subscription URL](docs/screenshots/addScreenshot_20260706_205959.jpg)
 
-*Вставить: sheet «+» с полем для `vless://` / URL подписки.*
 
 ### VK TURN
 
@@ -171,14 +168,12 @@ vpnapp://add?link=vless%3A%2F%2F...
 ![Окно VK Captcha](docs/screenshots/capchaScreenshot_20260706_210116.jpg)
 ![Карточка VK TURN — профиль и параметры туннеля](docs/screenshots/connectedvkScreenshot_20260706_210139.jpg)
 
-*Вставить: секция VK TURN на Nodes — tunnel config, connect, статус фаз.*
 
 ### Split tunnel
 
 <!-- SCREENSHOT: docs/screenshots/split_tunnel.png -->
 ![Split tunnel — режим include/exclude и список приложений](docs/screenshots/splitScreenshot_20260706_210150.jpg)
 
-*Вставить: экран split tunnel с переключателем режима и списком apps.*
 
 ### Настройки
 
@@ -186,17 +181,11 @@ vpnapp://add?link=vless%3A%2F%2F...
 ![Настройки — подписка, ping, вход в dev/TSPU](docs/screenshots/settingsScreenshot_20260706_210204.jpg)
 ![Dev settings](docs/screenshots/devsetScreenshot_20260706_210242.jpg)
 
+### TSPU Network Audit
 
-<details>
-<summary>Дополнительные скриншоты (опционально)</summary>
-
-| Файл | Содержание |
-|------|------------|
-| `docs/screenshots/auditScreenshot_20260706_210312.jpg` | TSPU Network Audit |
-| `docs/screenshots/auditresScreenshot_20260706_210318.jpg` | TSPU Network Audit - отчет |
-| `docs/screenshots/applogs.png` | Экран логов sing-box |
-
-</details>
+<!-- SCREENSHOT: docs/screenshots/settings.png -->
+![Настройки — подписка, ping, вход в dev/TSPU](docs/screenshots/auditScreenshot_20260706_210312.jpg)
+![Dev settings](docs/screenshots/auditresScreenshot_20260706_210318.jpg)
 
 ---
 
@@ -222,8 +211,6 @@ vpnapp://add?link=vless%3A%2F%2F...
 
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) `>= 3.19`, Dart `>= 3.3`
 - **Android:** Android SDK, NDK (для пересборки VK TURN Go lib)
-- **Windows:** Visual Studio 2022 (Desktop C++, Windows SDK)
-- **macOS:** Xcode + command line tools
 
 ### Клонирование
 
@@ -266,27 +253,6 @@ flutter run
 # или
 flutter build apk --release
 ```
-
-**VPN connect требует Release** (admin для TUN):
-
-```bash
-flutter build macos --release
-codesign --force --deep --sign - build/macos/Build/Products/Release/kifi_vpn.app
-xattr -cr build/macos/Build/Products/Release/kifi_vpn.app
-open build/macos/Build/Products/Release/kifi_vpn.app
-```
-
-Закрытие окна сворачивает в tray; VPN продолжает работать.
-
-### Что не хранится в git
-
-| Артефакт | Путь |
-|----------|------|
-| Hiddify AAR | `android/libs/libcore.aar` |
-| Desktop core binaries | `native/windows/bin/`, `native/macos/bin/` |
-| Справочные upstream-копии | `vk-turn-proxy-2.0/`, `wireguard-turn-android-2.2.20/` (локально, см. `.gitignore`) |
-
-Порты TUN/DNS, platform channels, детали CI — в **[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)**.
 
 ---
 
