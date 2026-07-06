@@ -1,7 +1,5 @@
 # KIFI VPN — Developer Guide
 
-> **Карта сокровищ** для разработчиков. Обзор продукта, экосистема сервиса (бот, сервер, VK TURN) и пошаговая локальная сборка — в [README.md](README.md). Этот документ описывает **устройство кода**: структура каталогов, парсеры, хардкод, platform channels, тесты.
-
 ---
 
 ## Быстрый старт
@@ -704,8 +702,6 @@ flowchart TB
 
 ## 🔌 Сетевое ядро: протоколы, парсеры и хардкод (Protocols & Routing Core)
 
-> **⚠️ Критичный раздел.** Здесь сосредоточена вся логика VPN-туннелей, парсинга ссылок и генерации sing-box JSON.
-
 ### 5.1 Парсинг ссылок
 
 #### VLESS — [`lib/core/utils/vless_parser.dart`](lib/core/utils/vless_parser.dart)
@@ -860,8 +856,6 @@ Map<String, dynamic> _buildVmessOutbound(Server server, {required String tag}) {
 
 ### 5.3 ⚠️ Точки хардкода (Infrastructure Defaults)
 
-> **Note:** Эти значения зашиты в коде и должны быть первым местом для поиска при смене инфраструктуры. Рекомендуется вынести в `infra_config.dart` или env-конфиг.
-
 #### [`singbox_config_builder.dart`](lib/core/utils/singbox_config_builder.dart) — основной infra hardcode
 
 | Значение | Строки | Назначение |
@@ -969,7 +963,7 @@ flowchart LR
 
 ## 🔀 VK TURN (Android)
 
-> **Android-only.** VK TURN — отдельный путь подключения через VK OAuth, TURN relay и локальный WireGuard hub. Обычные VLESS/VMess/HY2 серверы идут через sing-box как раньше; VK TURN использует тот же `SingBoxVpnService`, но трафик HY2/WG маршрутизируется на `127.0.0.1:9000`.
+> **Android-only.** VK TURN — отдельный путь подключения через VK OAuth, TURN relay и локальный WireGuard hub. Обычные VLESS/VMess/HY2 серверы идут через sing-box; VK TURN использует тот же `SingBoxVpnService`, но трафик HY2/WG маршрутизируется на `127.0.0.1:9000`.
 
 ### Архитектура
 
