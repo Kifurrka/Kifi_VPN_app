@@ -1,0 +1,2 @@
+# Place libcore.aar here after building it from hiddify/hiddify-core or gomobile.
+# Then uncomment the dependency in android/app/build.gradle.

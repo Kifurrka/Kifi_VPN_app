@@ -1,0 +1,595 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:vless_vpn_app/core/di/injection.dart';
+import 'package:vless_vpn_app/core/services/vk_turn_calibration_service.dart';
+import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
+import 'package:vless_vpn_app/core/constants/app_constants.dart';
+import 'package:vless_vpn_app/core/theme/app_theme.dart';
+import 'package:vless_vpn_app/core/utils/vpn_connection_waits.dart';
+import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
+import 'package:vless_vpn_app/models/tunnel_config.dart';
+import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
+import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
+import 'package:vless_vpn_app/presentation/widgets/vk_captcha_webview_sheet.dart';
+import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
+import 'package:vless_vpn_app/services/vk_turn_connect_flow.dart';
+import 'package:vless_vpn_app/services/vk_turn_proxy_service.dart';
+
+/// VK TURN (WireGuard) connect panel on the Nodes screen.
+class TunnelConfigCard extends StatefulWidget {
+  const TunnelConfigCard({super.key});
+
+  @override
+  State<TunnelConfigCard> createState() => _TunnelConfigCardState();
+}
+
+class _TunnelConfigCardState extends State<TunnelConfigCard> {
+  bool _loading = false;
+  bool _disconnecting = false;
+  int _peakPhaseRank = 0;
+  String _statusTitle = '';
+  String _statusDetail = '';
+  StreamSubscription<VkTurnProxyStatus>? _statusSub;
+  String _captchaRedirectUri = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_initService());
+  }
+
+  Future<void> _initService() async {
+    await TunnelConfigStorage.instance.ensureLegacyMigration();
+    if (!Platform.isAndroid) return;
+    await VkTurnProxyService.instance.init();
+    _statusSub = VkTurnProxyService.instance.statusStream.listen(_onStatus);
+    final status = await VkTurnProxyService.instance.getStatus();
+    if (!mounted) return;
+    final vpnState = context.read<VpnConnectionBloc>().state;
+    if (_isVkVpnActive(vpnState)) {
+      VkTurnProxyService.instance.setCaptchaPresentationEnabled(true);
+      _peakPhaseRank = 50;
+      _applyConnectedPanelStatus(status);
+    } else if (VkTurnProxyService.instance.isBridgeActive &&
+        (status.ready || status.state == 'running' || status.readyStreams >= 1)) {
+      // VPN status may arrive after bridge; refresh when tab opens mid-session.
+      unawaited(_syncConnectedPanelIfLive());
+    } else {
+      _applyStatus(status);
+    }
+  }
+
+  Future<void> _syncConnectedPanelIfLive() async {
+    if (!mounted) return;
+    final vpnState = context.read<VpnConnectionBloc>().state;
+    if (!_isVkVpnActive(vpnState)) return;
+    VkTurnProxyService.instance.setCaptchaPresentationEnabled(true);
+    _peakPhaseRank = 50;
+    final status = await VkTurnProxyService.instance.getStatus();
+    if (!mounted) return;
+    _applyConnectedPanelStatus(status);
+  }
+
+  void _applyConnectedPanelStatus(VkTurnProxyStatus status) {
+    if (!mounted) return;
+    if (status.redirectUri.isNotEmpty) {
+      _captchaRedirectUri = status.redirectUri;
+    }
+    final streamTarget = TunnelConfigStorage.instance.streamCount.clamp(
+      1,
+      AppConstants.vkTurnProxyMaxStreams,
+    );
+    final labels = VkTurnProxyService.connectedPanelLabels(
+      status,
+      streamTarget: streamTarget,
+    );
+    setState(() {
+      _statusTitle = labels.title;
+      _statusDetail = labels.detail;
+    });
+  }
+
+  void _applyStatus(VkTurnProxyStatus status) {
+    if (!mounted) return;
+    if (status.redirectUri.isNotEmpty) {
+      _captchaRedirectUri = status.redirectUri;
+    }
+    final rank = VkTurnProxyService.phaseRank(status.phase);
+    if (rank > _peakPhaseRank) _peakPhaseRank = rank;
+    setState(() {
+      _statusTitle =
+          VkTurnProxyService.phaseTitle(status, peakRank: _peakPhaseRank);
+      _statusDetail =
+          VkTurnProxyService.phaseDetail(status, peakRank: _peakPhaseRank);
+    });
+  }
+
+  void _resetIdlePanel() {
+    if (!mounted) return;
+    if (_statusTitle.isEmpty &&
+        _statusDetail.isEmpty &&
+        _peakPhaseRank == 0 &&
+        _captchaRedirectUri.isEmpty) {
+      return;
+    }
+    setState(() {
+      _statusTitle = '';
+      _statusDetail = '';
+      _peakPhaseRank = 0;
+      _captchaRedirectUri = '';
+    });
+  }
+
+  void _syncIdlePanelIfNeeded(VpnConnectionState vpnState) {
+    if (_isVkVpnActive(vpnState) ||
+        _loading ||
+        _disconnecting ||
+        VkTurnProxyService.instance.isUserConnectInProgress ||
+        VkTurnProxyService.instance.isBridgeActive) {
+      return;
+    }
+    _resetIdlePanel();
+  }
+
+  void _onStatus(VkTurnProxyStatus status) {
+    if (!mounted) return;
+    final vpnBloc = context.read<VpnConnectionBloc>();
+    final vpnState = vpnBloc.state;
+    final vkConnected = _isVkVpnActive(vpnState);
+    final connectInProgress = VkTurnProxyService.instance.isUserConnectInProgress;
+
+    if (connectInProgress && !_loading) {
+      setState(() => _loading = true);
+    } else if (!connectInProgress &&
+        _loading &&
+        !vkConnected &&
+        !vpnState.isConnected) {
+      setState(() => _loading = false);
+    }
+
+    if (!VkTurnProxyService.instance.captchaPresentationEnabled && _loading) {
+      return;
+    }
+
+    if (vkConnected && !_loading) {
+      _applyConnectedPanelStatus(status);
+      return;
+    }
+
+    final streamTarget = TunnelConfigStorage.instance.streamCount;
+    final streamsWarming =
+        vkConnected && status.readyStreams < streamTarget;
+    if (_loading ||
+        VkTurnProxyService.instance.isUserConnectInProgress ||
+        status.state == 'running' ||
+        (status.captchaRequired && !vkConnected) ||
+        streamsWarming) {
+      _applyStatus(status);
+      if (streamsWarming && mounted && !_loading) {
+        _applyConnectedPanelStatus(status);
+      }
+      return;
+    }
+
+    _syncIdlePanelIfNeeded(vpnState);
+  }
+
+  @override
+  void dispose() {
+    _statusSub?.cancel();
+    super.dispose();
+  }
+
+  TunnelConfig _readConfig() => TunnelConfigStorage.instance.config.forConnect();
+
+  bool _isVkVpnActive(VpnConnectionState vpnState) {
+    return VkTurnProxyService.instance.isVkTurnVpnLive(
+      vpnStatus: vpnState.vpnStatus.status,
+      currentServer: vpnState.currentServer,
+    );
+  }
+
+  Future<void> _toggleConnection() async {
+    if (_disconnecting) return;
+    final vpnBloc = context.read<VpnConnectionBloc>();
+    if (_loading || _isVkVpnActive(vpnBloc.state)) {
+      await _disconnect();
+      return;
+    }
+    await _connect();
+  }
+
+  Future<void> _connect() async {
+    if (_loading || _disconnecting || VkTurnProxyService.instance.isUserConnectInProgress) {
+      return;
+    }
+    if (sl<VkTurnCalibrationService>().isRunning) {
+      _showSnackBar(context.strings.vkTurnCalibrationBlocked, isError: true);
+      return;
+    }
+
+    await context.read<ServerListCubit>().cancelPing();
+
+    final config = _readConfig();
+    final vpnBloc = context.read<VpnConnectionBloc>();
+
+    setState(() {
+      _loading = true;
+      _peakPhaseRank = 0;
+      _statusTitle = 'Этап 1/5';
+      _statusDetail = 'Запуск VK TURN proxy (без VPN)…';
+      _captchaRedirectUri = '';
+    });
+
+    try {
+      await VkTurnConnectFlow.run(
+        config: config,
+        vpnBloc: vpnBloc,
+        isActive: () => mounted,
+        initialPeakRank: _peakPhaseRank,
+        onPhase: (title, detail) {
+          if (!mounted) return;
+          setState(() {
+            _statusTitle = title;
+            _statusDetail = detail;
+          });
+        },
+        onStatus: (status, peakRank) {
+          if (!mounted) return;
+          if (status.redirectUri.isNotEmpty) {
+            _captchaRedirectUri = status.redirectUri;
+          }
+          _peakPhaseRank = peakRank;
+          setState(() {
+            _statusTitle =
+                VkTurnProxyService.phaseTitle(status, peakRank: peakRank);
+            _statusDetail =
+                VkTurnProxyService.phaseDetail(status, peakRank: peakRank);
+          });
+        },
+        onMessage: (message, {required bool isError}) {
+          _showSnackBar(message, isError: isError);
+        },
+      );
+
+      if (!mounted) return;
+      final vpnState = vpnBloc.state;
+      if (_isVkVpnActive(vpnState) && vpnState.isConnected) {
+        _peakPhaseRank = 50;
+        final status = await VkTurnProxyService.instance.getStatus();
+        _applyConnectedPanelStatus(status);
+        unawaited(
+          context.read<ServerListCubit>().selectServer(
+            AppConstants.vkTurnProxyServerId,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _cancelConnect() async {
+    VkTurnProxyService.instance.cancelConnectSession();
+    final vpnBloc = context.read<VpnConnectionBloc>();
+    final needsVpn = vpnBloc.state.isConnected ||
+        vpnBloc.state.vpnStatus.isConnecting;
+
+    try {
+      await VkTurnProxyService.instance.abortConnectFlow();
+      if (needsVpn) {
+        vpnBloc.add(VpnDisconnectRequested());
+        try {
+          await waitForVpnBlocDisconnected(vpnBloc);
+        } on TimeoutException {
+          // Native disconnect watchdog will reconcile notification state.
+        }
+      }
+      await VkTurnProxyService.instance.stop();
+    } catch (e) {
+      if (mounted) _showSnackBar('$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _statusTitle = '';
+          _statusDetail = '';
+          _peakPhaseRank = 0;
+          _captchaRedirectUri = '';
+        });
+      }
+    }
+  }
+
+  Future<void> _disconnect() async {
+    if (_disconnecting) return;
+    _disconnecting = true;
+    VkTurnProxyService.instance.cancelConnectSession();
+    setState(() => _loading = true);
+    try {
+      if (mounted) {
+        context.read<VpnConnectionBloc>().add(VpnDisconnectRequested());
+      }
+      try {
+        await waitForVpnBlocDisconnected(context.read<VpnConnectionBloc>());
+      } on TimeoutException {
+        // Continue — native layer may already be disconnected.
+      }
+      await VkTurnProxyService.instance.stop();
+      if (mounted) {
+        setState(() {
+          _statusTitle = '';
+          _statusDetail = '';
+          _peakPhaseRank = 0;
+          _captchaRedirectUri = '';
+        });
+      }
+    } catch (e) {
+      if (mounted) _showSnackBar('$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _disconnecting = false;
+        });
+      } else {
+        _disconnecting = false;
+      }
+    }
+  }
+
+  void _showSnackBar(String message, {required bool isError}) {
+    final colors = context.colors;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: AppTypography.mono('', color: colors.textPrimary, size: 12),
+          ),
+          backgroundColor: colors.card,
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: isError ? 6 : 4),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final storage = TunnelConfigStorage.instance;
+    final profileName = storage.profileName.isNotEmpty
+        ? storage.profileName
+        : 'VK TURN';
+    final vpnState = context.watch<VpnConnectionBloc>().state;
+    final vkLive = _isVkVpnActive(vpnState);
+    final vkActive = vkLive || _loading;
+    final showLogs = _statusTitle.isNotEmpty || _loading || vkLive;
+
+    return BlocListener<VpnConnectionBloc, VpnConnectionState>(
+      listenWhen: (previous, current) =>
+          previous.vpnStatus.status != current.vpnStatus.status ||
+          previous.currentServer?.id != current.currentServer?.id,
+      listener: (context, state) {
+        if (_isVkVpnActive(state)) {
+          unawaited(_syncConnectedPanelIfLive());
+          return;
+        }
+        _syncIdlePanelIfNeeded(state);
+      },
+      child: Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const _VkLogo(size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profileName,
+                      style: AppTypography.heading(
+                        '',
+                        color: colors.textPrimary,
+                        size: 14,
+                      ),
+                    ),
+                    Text(
+                      storage.hasProfile
+                          ? 'Маскировка под звонки VK'
+                          : 'Импорт: vk-turn:// через Add',
+                      style: AppTypography.mono(
+                        '',
+                        color: colors.textSecondary,
+                        size: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (showLogs) ...[
+            const SizedBox(height: 10),
+            _StatusLogBox(
+              title: _statusTitle,
+              detail: _statusDetail,
+              loading: _loading,
+              captchaRedirectUri: _captchaRedirectUri,
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (_loading)
+            OutlinedButton(
+              onPressed: _cancelConnect,
+              child: const Text('Отменить'),
+            )
+          else
+            FilledButton(
+              onPressed: !storage.hasProfile ? null : _toggleConnection,
+              child: Text(vkActive ? 'Отключить' : 'Подключить'),
+            ),
+        ],
+      ),
+    ),
+    );
+  }
+}
+
+class _StatusLogBox extends StatelessWidget {
+  final String title;
+  final String detail;
+  final bool loading;
+  final String captchaRedirectUri;
+
+  const _StatusLogBox({
+    required this.title,
+    required this.detail,
+    required this.loading,
+    required this.captchaRedirectUri,
+  });
+
+  bool get _isCaptcha =>
+      title.contains('Капча') || detail.toLowerCase().contains('капч');
+
+  bool get _isError => title.contains('Ошибка');
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final accent = _isCaptcha
+        ? const Color(0xFF0077FF)
+        : _isError
+            ? AppColors.disconnected
+            : colors.border;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: _isCaptcha
+            ? const Color(0xFF0077FF).withValues(alpha: 0.12)
+            : colors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: accent),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            _isCaptcha
+                ? Icons.security_rounded
+                : _isError
+                    ? Icons.error_outline_rounded
+                    : loading
+                        ? Icons.hourglass_top_rounded
+                        : Icons.info_outline_rounded,
+            size: 16,
+            color: _isCaptcha
+                ? const Color(0xFF0077FF)
+                : _isError
+                    ? AppColors.disconnected
+                    : colors.textSecondary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (title.isNotEmpty)
+                  Text(
+                    title,
+                    style: AppTypography.mono(
+                      '',
+                      color: colors.textPrimary,
+                      size: 11,
+                    ),
+                  ),
+                if (detail.isNotEmpty) ...[
+                  if (title.isNotEmpty) const SizedBox(height: 4),
+                  Text(
+                    detail,
+                    style: AppTypography.mono(
+                      '',
+                      color: colors.textSecondary,
+                      size: 10,
+                    ),
+                  ),
+                ],
+                if (_isCaptcha && captchaRedirectUri.isNotEmpty &&
+                    VkTurnProxyService.instance.captchaPresentationEnabled) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => VkCaptchaWebViewSheet.show(
+                        context,
+                        redirectUri: captchaRedirectUri,
+                      ),
+                      icon: const Icon(Icons.open_in_browser, size: 16),
+                      label: const Text('Открыть капчу'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VkLogo extends StatelessWidget {
+  final double size;
+  const _VkLogo({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size + 6,
+      height: size + 6,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0077FF),
+        borderRadius: BorderRadius.circular((size + 6) / 4),
+      ),
+      child: Center(
+        child: Text(
+          'VK',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: size * 0.58,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stops VK TURN bridge and VPN before subscription removal.
+Future<void> stopVkTurnConnection(BuildContext context) async {
+  final vpnBloc = context.read<VpnConnectionBloc>();
+  VkTurnProxyService.instance.cancelConnectSession();
+  if (vpnBloc.state.isConnected || vpnBloc.state.vpnStatus.isConnecting) {
+    vpnBloc.add(VpnDisconnectRequested());
+    await waitForVpnBlocDisconnected(vpnBloc);
+  } else if (VkTurnProxyService.instance.isBridgeActive) {
+    await VkTurnProxyService.instance.stop();
+  }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">KIFI VPN</string>
+    <string name="notif_channel_desc">Статус VPN-туннеля</string>
+    <string name="notif_title">KIFI VPN</string>
+    <string name="notif_connecting">Подключение…</string>
+    <string name="notif_disconnecting">Отключение…</string>
+    <string name="notif_error">Ошибка: %1$s</string>
+    <string name="notif_disconnected">Нажмите «Подключить» для восстановления</string>
+    <string name="notif_idle">Нажмите для открытия</string>
+    <string name="notif_action_disconnect">Отключить</string>
+    <string name="notif_action_connect">Подключить</string>
+    <string name="vpn_session_name">KIFI VPN</string>
+    <string name="vk_captcha_channel_name">VK Captcha</string>
+    <string name="vk_captcha_channel_desc">VK TURN captcha required</string>
+    <string name="vk_captcha_notif_title">VK: нужна капча</string>
+    <string name="vk_captcha_notif_body">Откройте приложение и пройдите проверку VK</string>
+</resources>

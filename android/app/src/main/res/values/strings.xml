@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">KIFI VPN</string>
+    <string name="notif_channel_desc">VPN tunnel status</string>
+    <string name="notif_title">KIFI VPN</string>
+    <string name="notif_connecting">Connecting…</string>
+    <string name="notif_disconnecting">Disconnecting…</string>
+    <string name="notif_error">Error: %1$s</string>
+    <string name="notif_disconnected">Tap "Connect" to reconnect</string>
+    <string name="notif_idle">Tap to open</string>
+    <string name="notif_action_disconnect">Disconnect</string>
+    <string name="notif_action_connect">Connect</string>
+    <string name="vpn_session_name">KIFI VPN</string>
+    <string name="vk_captcha_channel_name">VK Captcha</string>
+    <string name="vk_captcha_channel_desc">VK TURN captcha required</string>
+    <string name="vk_captcha_notif_title">VK: нужна капча</string>
+    <string name="vk_captcha_notif_body">Откройте приложение и пройдите проверку VK</string>
+    <string name="vpn_health_channel_name">VPN health</string>
+    <string name="vpn_health_channel_desc">Reconnect reminders when the tunnel degrades</string>
+    <string name="vpn_health_notif_title">Переподключите VPN</string>
+    <string name="vpn_health_notif_body_session">Сессия активна более 3 часов — переподключитесь для стабильной работы.</string>
+    <string name="vpn_health_notif_body_connectivity">Интернет через VPN не отвечает — переподключитесь.</string>
+    <string name="vpn_health_notif_body_no_traffic">Долго нет трафика через туннель — переподключитесь.</string>
+    <string name="vpn_health_notif_body_low_speed">Скорость через VPN стабильно низкая — переподключитесь.</string>
+</resources>

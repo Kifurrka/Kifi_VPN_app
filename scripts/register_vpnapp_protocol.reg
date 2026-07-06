@@ -1,0 +1,14 @@
+Windows Registry Editor Version 5.00
+
+; Import with: reg import scripts/register_vpnapp_protocol.reg
+; Adjust the exe path before importing on your machine.
+
+[HKEY_CLASSES_ROOT\vpnapp]
+@="URL:KIFI VPN Protocol"
+"URL Protocol"=""
+
+[HKEY_CLASSES_ROOT\vpnapp\DefaultIcon]
+@="C:\\Path\\To\\kifi_vpn.exe,0"
+
+[HKEY_CLASSES_ROOT\vpnapp\shell\open\command]
+@="\"C:\\Path\\To\\kifi_vpn.exe\" \"%1\""

@@ -1,0 +1,85 @@
+name: vless_vpn_app
+description: VLESS Reality VPN application powered by sing-box
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  flutter_localizations:
+    sdk: flutter
+
+  # State management
+  flutter_bloc: ^8.1.6
+  equatable: ^2.0.5
+
+  # Dependency injection
+  get_it: ^7.6.7
+
+  # Local storage
+  hive_flutter: ^1.1.0
+
+  # Navigation
+  go_router: ^13.2.0
+
+  # Deep links
+  app_links: ^4.0.0
+
+  # Foreground service
+  flutter_foreground_task: ^6.1.3
+
+  # Networking (future subscription URL support)
+  dio: ^5.4.3
+
+  # Permissions
+  permission_handler: ^11.3.1
+
+  # Installed apps — implemented via Platform Channel (see InstalledAppsChannel.kt)
+
+  # Utils
+  uuid: ^4.3.3
+  intl: ^0.20.2
+  google_fonts: ^6.2.1
+  webview_flutter: ^4.10.0
+
+  # Desktop / Windows VPN core
+  ffi: ^2.1.3
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  grpc: ^4.0.1
+  protobuf: ^3.1.0
+  fixnum: ^1.1.1
+  window_manager: ^0.4.3
+  tray_manager: ^0.2.3
+
+  # Windows installed apps plugin
+  installed_apps_windows:
+    path: packages/installed_apps_windows
+
+  # macOS installed apps plugin
+  installed_apps_macos:
+    path: packages/installed_apps_macos
+
+  # macOS desktop integrations
+  macos_desktop:
+    path: packages/macos_desktop
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  bloc_test: ^9.1.7
+  mocktail: ^1.0.3
+  flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
+    - assets/images/

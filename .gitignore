@@ -1,0 +1,67 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
+
+# IDE
+.idea/
+*.swp
+*.swo
+.vscode/
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Android
+android/.gradle/
+android/local.properties
+android/**/GeneratedPluginRegistrant.java
+android/app/src/main/java/io/flutter/plugins/
+android/build/
+android/captures/
+*.jks
+*.keystore
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/ServiceDefinitions.json
+ios/Runner/GeneratedPluginRegistrant.*
+
+# Secrets / env
+.env
+.env.*
+*.pem
+
+# Native AAR (build/copy locally per README, >100 MB)
+android/libs/*
+!android/libs/.gitkeep
+
+# External native deps (build separately per README)
+hiddify-core/
+native/windows/bin/*
+!native/windows/bin/.gitkeep
+native/macos/bin/*
+!native/macos/bin/.gitkeep
+
+# Local reference copies (not used at build time)
+vk-turn-proxy-2.0/
+wireguard-turn-android-2.2.20/
+
+# Go build artifacts
+go_plugin/**/.build/
+
+# IDE / tooling counters
+.VSCodeCounter/
+
+# Misc
+*.log

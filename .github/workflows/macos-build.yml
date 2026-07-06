@@ -1,0 +1,42 @@
+name: macOS Build
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Prepare Hiddify core libs
+        run: ./scripts/prepare_macos_libs.sh
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Build release
+        run: flutter build macos --release
+
+      - name: Ad-hoc sign app bundle
+        run: codesign --force --deep --sign - build/macos/Build/Products/Release/kifi_vpn.app
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kifi-vpn-macos
+          path: build/macos/Build/Products/Release/kifi_vpn.app
