@@ -333,11 +333,35 @@ void main() {
           .firstWhere((o) => o['type'] == 'hysteria2');
       expect(hy2Outbound['password'], 'pw');
       expect((hy2Outbound['obfs'] as Map)['type'], 'salamander');
+      // No bandwidth in the link -> fields omitted so the client stays on BBR.
+      expect(hy2Outbound.containsKey('up_mbps'), isFalse);
+      expect(hy2Outbound.containsKey('down_mbps'), isFalse);
 
       final tuicMap = jsonDecode(builder.build(tuic)) as Map<String, dynamic>;
       final tuicOutbound = (tuicMap['outbounds'] as List)
           .firstWhere((o) => o['type'] == 'tuic');
       expect((tuicOutbound['tls'] as Map)['alpn'], ['h3']);
+    });
+
+    test('Hysteria2 preserves explicit bandwidth from link', () {
+      final hy2 = Server(
+        id: 'hy2',
+        name: 'Hy2',
+        address: 'hy2.host',
+        port: 443,
+        uuid: '',
+        protocol: Server.protocolHysteria2,
+        password: 'pw',
+        serverName: 'hy2.host',
+        upMbps: 50,
+        downMbps: 200,
+      );
+
+      final map = jsonDecode(builder.build(hy2)) as Map<String, dynamic>;
+      final outbound = (map['outbounds'] as List)
+          .firstWhere((o) => o['type'] == 'hysteria2');
+      expect(outbound['up_mbps'], 50);
+      expect(outbound['down_mbps'], 200);
     });
 
     test('Hysteria2 uses DoH DNS upstream through proxy detour', () {

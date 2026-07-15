@@ -4,7 +4,6 @@ import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/utils/ping_delay_normalizer.dart';
 import 'package:vless_vpn_app/core/errors/exceptions.dart';
 import 'package:vless_vpn_app/data/models/server_model.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/ping_thresholds.dart';
@@ -26,8 +25,6 @@ abstract class ServerLocalDatasource {
   Future<DateTime?> getSubscriptionLastUpdate();
   Future<void> saveSubscriptionLastUpdate(DateTime dt);
   Future<void> clearSubscriptionLastUpdate();
-  Future<ConnectionSettings> getConnectionSettings();
-  Future<void> saveConnectionSettings(ConnectionSettings settings);
   Future<bool> getPinEnabledApps();
   Future<void> savePinEnabledApps(bool value);
   Future<int> getSubscriptionRefreshIntervalMin();
@@ -177,29 +174,6 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
   @override
   Future<void> clearSubscriptionLastUpdate() async =>
       _settingsBox.delete(AppConstants.subscriptionLastUpdateKey);
-
-  @override
-  Future<ConnectionSettings> getConnectionSettings() async {
-    try {
-      final mtu = _settingsBox.get(AppConstants.antiDpiMtuKey) as int?;
-      final fragmentEnabled =
-          _settingsBox.get(AppConstants.fragmentEnabledKey) as bool?;
-
-      return ConnectionSettings(
-        mtu: mtu ?? AppConstants.defaultMtu,
-        fragmentEnabled: fragmentEnabled ?? false,
-      );
-    } catch (e) {
-      return const ConnectionSettings();
-    }
-  }
-
-  @override
-  Future<void> saveConnectionSettings(ConnectionSettings settings) async {
-    await _settingsBox.put(AppConstants.antiDpiMtuKey, settings.mtu);
-    await _settingsBox.put(
-        AppConstants.fragmentEnabledKey, settings.fragmentEnabled);
-  }
 
   @override
   Future<bool> getPinEnabledApps() async =>

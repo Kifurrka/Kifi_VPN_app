@@ -99,13 +99,6 @@ class AppConstants {
   // Split tunnel UI preference: pin enabled apps to the top of the list
   static const String pinEnabledAppsKey = 'pin_enabled_apps';
 
-  // Anti-DPI / connection settings keys
-  static const String antiDpiMtuKey = 'anti_dpi_mtu';
-  static const String fragmentEnabledKey = 'fragment_enabled';
-
-  // Anti-DPI defaults
-  static const int defaultMtu = 1500;
-
   // Subscription auto-update keys
   static const String subscriptionUrlKey        = 'subscription_url';
   static const String subscriptionLastUpdateKey = 'subscription_last_update';

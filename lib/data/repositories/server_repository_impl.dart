@@ -1,5 +1,4 @@
 import 'package:vless_vpn_app/data/datasources/server_local_datasource.dart';
-import 'package:vless_vpn_app/domain/entities/connection_settings.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
@@ -49,14 +48,6 @@ class ServerRepositoryImpl implements ServerRepository {
   @override
   Future<void> clearSubscriptionLastUpdate() =>
       _localDatasource.clearSubscriptionLastUpdate();
-
-  @override
-  Future<ConnectionSettings> getConnectionSettings() =>
-      _localDatasource.getConnectionSettings();
-
-  @override
-  Future<void> saveConnectionSettings(ConnectionSettings settings) =>
-      _localDatasource.saveConnectionSettings(settings);
 
   @override
   Future<bool> getPinEnabledApps() => _localDatasource.getPinEnabledApps();

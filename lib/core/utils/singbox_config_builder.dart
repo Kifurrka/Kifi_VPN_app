@@ -528,6 +528,8 @@ class SingBoxConfigBuilder {
     Server? server,
     int? vkTurnProxyMtu,
   }) {
+    // VK TURN TUN must match the carrying WG MTU; everything else uses the
+    // stock TUN MTU.
     final mtu = (!isDesktop && server?.isVkTurnTunnel == true)
         ? _vkTurnProxyMtu(vkTurnProxyMtu)
         : AppConstants.tunMtu;
@@ -737,6 +739,9 @@ class SingBoxConfigBuilder {
           .where((p) => p.isNotEmpty)
           .toList();
     }
+    // Bandwidth only when the link declares it: any value here switches the
+    // client to Brutal CC, which ignores loss and stalls uploads on lossy links.
+    // Omitting both keeps BBR, which the server expects (ignoreClientBandwidth).
     if (server.upMbps > 0) {
       outbound['up_mbps'] = server.upMbps;
     }
