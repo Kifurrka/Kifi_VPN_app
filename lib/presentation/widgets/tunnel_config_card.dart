@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -57,7 +58,9 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
       _peakPhaseRank = 50;
       _applyConnectedPanelStatus(status);
     } else if (VkTurnProxyService.instance.isBridgeActive &&
-        (status.ready || status.state == 'running' || status.readyStreams >= 1)) {
+        (status.ready ||
+            status.state == 'running' ||
+            status.readyStreams >= 1)) {
       // VPN status may arrive after bridge; refresh when tab opens mid-session.
       unawaited(_syncConnectedPanelIfLive());
     } else {
@@ -142,7 +145,8 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
     final vpnBloc = context.read<VpnConnectionBloc>();
     final vpnState = vpnBloc.state;
     final vkConnected = _isVkVpnActive(vpnState);
-    final connectInProgress = VkTurnProxyService.instance.isUserConnectInProgress;
+    final connectInProgress =
+        VkTurnProxyService.instance.isUserConnectInProgress;
 
     if (connectInProgress && !_loading) {
       setState(() => _loading = true);
@@ -163,8 +167,7 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
     }
 
     final streamTarget = TunnelConfigStorage.instance.streamCount;
-    final streamsWarming =
-        vkConnected && status.readyStreams < streamTarget;
+    final streamsWarming = vkConnected && status.readyStreams < streamTarget;
     if (_loading ||
         VkTurnProxyService.instance.isUserConnectInProgress ||
         status.state == 'running' ||
@@ -186,7 +189,8 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
     super.dispose();
   }
 
-  TunnelConfig _readConfig() => TunnelConfigStorage.instance.config.forConnect();
+  TunnelConfig _readConfig() =>
+      TunnelConfigStorage.instance.config.forConnect();
 
   bool _isVkVpnActive(VpnConnectionState vpnState) {
     return VkTurnProxyService.instance.isVkTurnVpnLive(
@@ -206,7 +210,9 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
   }
 
   Future<void> _connect() async {
-    if (_loading || _disconnecting || VkTurnProxyService.instance.isUserConnectInProgress) {
+    if (_loading ||
+        _disconnecting ||
+        VkTurnProxyService.instance.isUserConnectInProgress) {
       return;
     }
     if (sl<VkTurnCalibrationService>().isRunning) {
@@ -266,8 +272,8 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
         _applyConnectedPanelStatus(status);
         unawaited(
           context.read<ServerListCubit>().selectServer(
-            AppConstants.vkTurnProxyServerId,
-          ),
+                AppConstants.vkTurnProxyServerId,
+              ),
         );
       }
     } finally {
@@ -278,8 +284,8 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
   Future<void> _cancelConnect() async {
     VkTurnProxyService.instance.cancelConnectSession();
     final vpnBloc = context.read<VpnConnectionBloc>();
-    final needsVpn = vpnBloc.state.isConnected ||
-        vpnBloc.state.vpnStatus.isConnecting;
+    final needsVpn =
+        vpnBloc.state.isConnected || vpnBloc.state.vpnStatus.isConnecting;
 
     try {
       await VkTurnProxyService.instance.abortConnectFlow();
@@ -367,7 +373,8 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
       await _cancelConnect();
       return;
     }
-    final willConnect = !_isVkVpnActive(context.read<VpnConnectionBloc>().state);
+    final willConnect =
+        !_isVkVpnActive(context.read<VpnConnectionBloc>().state);
     widget.onToggleTap?.call(willConnect);
     await _toggleConnection();
   }
@@ -376,16 +383,15 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final storage = TunnelConfigStorage.instance;
-    final profileName = storage.profileName.isNotEmpty
-        ? storage.profileName
-        : 'VK TURN';
+    final profileName =
+        storage.profileName.isNotEmpty ? storage.profileName : 'VK TURN';
     final vpnState = context.watch<VpnConnectionBloc>().state;
     final vkLive = _isVkVpnActive(vpnState);
     final vkActive = vkLive || _loading;
     final showStatus = _statusTitle.isNotEmpty || _loading || vkLive;
     final selectedColor = AppColors.accent;
     // Fluid Ambient glass, mirrors ServerTile.
-    final glassColor = context.colors.card.withValues(alpha: 0.8);
+    final glassColor = context.colors.card.withValues(alpha: 0.55);
 
     return BlocListener<VpnConnectionBloc, VpnConnectionState>(
       listenWhen: (previous, current) =>
@@ -400,91 +406,98 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: storage.hasProfile && !_disconnecting
-                ? () => unawaited(_handleTileTap())
-                : null,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            child: Ink(
-              decoration: BoxDecoration(
-                color: vkActive
-                    ? selectedColor.withValues(alpha: 0.14)
-                    : glassColor,
+        // Frosted glass: blur the ambient light behind the tile.
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: storage.hasProfile && !_disconnecting
+                    ? () => unawaited(_handleTileTap())
+                    : null,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
-                border: vkActive
-                    ? Border.all(
-                        color: selectedColor.withValues(alpha: 0.4),
-                      )
-                    : null,
-                boxShadow: vkActive
-                    ? [
-                        BoxShadow(
-                          color: selectedColor.withValues(alpha: 0.18),
-                          blurRadius: 24,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+                child: Ink(
+                  decoration: BoxDecoration(
+                    color: vkActive
+                        ? selectedColor.withValues(alpha: 0.14)
+                        : glassColor,
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    border: vkActive
+                        ? Border.all(
+                            color: selectedColor.withValues(alpha: 0.4),
+                          )
+                        : null,
+                    boxShadow: vkActive
+                        ? [
+                            BoxShadow(
+                              color: selectedColor.withValues(alpha: 0.18),
+                              blurRadius: 24,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        const _VkLogo(size: 14),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            profileName,
-                            style: AppTypography.heading(
-                              '',
-                              color: colors.textPrimary,
-                              size: 15,
+                        Row(
+                          children: [
+                            const _VkLogo(size: 14),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                profileName,
+                                style: AppTypography.heading(
+                                  '',
+                                  color: colors.textPrimary,
+                                  size: 15,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            if (_loading)
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.accent,
+                                ),
+                              ),
+                          ],
                         ),
-                        if (_loading)
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.accent,
-                            ),
+                        const SizedBox(height: 8),
+                        Text(
+                          storage.hasProfile
+                              ? 'Маскировка под звонки VK'
+                              : 'Импорт: vk-turn:// через Add',
+                          style: AppTypography.mono(
+                            '',
+                            color: colors.textSecondary,
+                            size: 11,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (showStatus) ...[
+                          const SizedBox(height: 6),
+                          _StatusLine(
+                            title: _statusTitle,
+                            detail: _statusDetail,
+                            loading: _loading,
+                            captchaRedirectUri: _captchaRedirectUri,
+                          ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      storage.hasProfile
-                          ? 'Маскировка под звонки VK'
-                          : 'Импорт: vk-turn:// через Add',
-                      style: AppTypography.mono(
-                        '',
-                        color: colors.textSecondary,
-                        size: 11,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (showStatus) ...[
-                      const SizedBox(height: 6),
-                      _StatusLine(
-                        title: _statusTitle,
-                        detail: _statusDetail,
-                        loading: _loading,
-                        captchaRedirectUri: _captchaRedirectUri,
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -581,8 +594,7 @@ class _StatusLine extends StatelessWidget {
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               ),
               onPressed: () => VkCaptchaWebViewSheet.show(
                 context,

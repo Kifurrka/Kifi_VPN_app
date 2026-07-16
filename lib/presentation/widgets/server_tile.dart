@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
@@ -74,11 +76,13 @@ class ServerTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.delete_outline_rounded, color: AppColors.disconnected),
+            const Icon(Icons.delete_outline_rounded,
+                color: AppColors.disconnected),
             const SizedBox(height: 4),
             Text(
               'DEL',
-              style: AppTypography.label('', color: AppColors.disconnected, size: 9),
+              style: AppTypography.label('',
+                  color: AppColors.disconnected, size: 9),
             ),
           ],
         ),
@@ -87,98 +91,106 @@ class ServerTile extends StatelessWidget {
       onDismissed: (_) => onDelete(),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Material(
-          color: Colors.transparent,
-          child: HoldToTrigger(
-            enabled: holdEnabled && onHoldTriggered != null,
-            onTriggered: onHoldTriggered,
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            child: Ink(
-              decoration: BoxDecoration(
-                // Slightly translucent so the ambient sky glows through.
-                color: isSelected
-                    ? selectedColor.withValues(alpha: 0.14)
-                    : colors.card.withValues(alpha: 0.8),
+        // Frosted glass: blur the ambient light behind the tile.
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Material(
+              color: Colors.transparent,
+              child: HoldToTrigger(
+                enabled: holdEnabled && onHoldTriggered != null,
+                onTriggered: onHoldTriggered,
+                onTap: onTap,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
-                border: isSelected
-                    ? Border.all(
-                        color: selectedColor.withValues(alpha: 0.4),
-                      )
-                    : null,
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: selectedColor.withValues(alpha: 0.18),
-                          blurRadius: 24,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.lan_rounded,
-                          color: isSelected
-                              ? selectedColor
-                              : colors.textSecondary,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            server.name,
-                            style: AppTypography.heading(
-                              '',
-                              color: colors.textPrimary,
-                              size: 15,
+                child: Ink(
+                  decoration: BoxDecoration(
+                    // Matte fill over the backdrop blur — frosted glass.
+                    color: isSelected
+                        ? selectedColor.withValues(alpha: 0.14)
+                        : colors.card.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    border: isSelected
+                        ? Border.all(
+                            color: selectedColor.withValues(alpha: 0.4),
+                          )
+                        : null,
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: selectedColor.withValues(alpha: 0.18),
+                              blurRadius: 24,
+                              spreadRadius: 1,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${server.address}:${server.port}',
-                            style: AppTypography.mono(
-                              '',
-                              color: colors.textSecondary,
-                              size: 11,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildNodeBadge(),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
+                          ]
+                        : null,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: _ProtocolTags(server: server, colors: colors),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.lan_rounded,
+                              color: isSelected
+                                  ? selectedColor
+                                  : colors.textSecondary,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                server.name,
+                                style: AppTypography.heading(
+                                  '',
+                                  color: colors.textPrimary,
+                                  size: 15,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        _buildTargetBadge(),
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${server.address}:${server.port}',
+                                style: AppTypography.mono(
+                                  '',
+                                  color: colors.textSecondary,
+                                  size: 11,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _buildNodeBadge(),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child:
+                                  _ProtocolTags(server: server, colors: colors),
+                            ),
+                            const SizedBox(width: 6),
+                            _buildTargetBadge(),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
