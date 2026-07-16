@@ -269,14 +269,9 @@ class _VpnPageState extends State<VpnPage>
     final colors = context.colors;
     final strings = context.strings;
 
-    return BlocSelector<VpnConnectionBloc, VpnConnectionState,
-        VpnConnectionStatus>(
-      selector: (state) => state.vpnStatus.status,
-      builder: (context, vpnStatus) => AmbientBackground(
-        status: vpnStatus,
-        rippleController: _rippleController,
-        child: _buildBody(context, colors, strings),
-      ),
+    return AmbientVpnBackground(
+      rippleController: _rippleController,
+      child: _buildBody(context, colors, strings),
     );
   }
 
@@ -553,44 +548,6 @@ class _VpnActionsBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (loadedState != null)
-                PopupMenuButton<PingTarget>(
-                  tooltip: strings.pingTargetLabel,
-                  enabled: !isBusy,
-                  initialValue: loadedState.pingTarget,
-                  onSelected: (target) => unawaited(
-                    context.read<ServerListCubit>().setPingTarget(target),
-                  ),
-                  itemBuilder: (context) => PingTarget.values
-                      .map(
-                        (target) => PopupMenuItem(
-                          value: target,
-                          child: Row(
-                            children: [
-                              Icon(target.icon, size: 16),
-                              const SizedBox(width: 8),
-                              Text(
-                                target == PingTarget.telegram
-                                    ? strings.pingTargetTelegram
-                                    : strings.pingTargetGoogle,
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 8,
-                    ),
-                    child: Icon(
-                      loadedState.pingTarget.icon,
-                      size: 20,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
               IconButton(
                 tooltip:
                     isRestoringVpn ? strings.restoringVpn : strings.pingAll,
@@ -611,7 +568,7 @@ class _VpnActionsBar extends StatelessWidget {
                               color: AppColors.primary,
                             ),
                           )
-                        : const Icon(Icons.speed_rounded, size: 20),
+                        : const Icon(Icons.radar_rounded, size: 20),
               ),
               IconButton(
                 tooltip: strings.refreshSubscription,
@@ -663,9 +620,18 @@ class _VpnServerList extends StatelessWidget {
     final colors = context.colors;
     final strings = context.strings;
 
-    return BlocBuilder<ServerListCubit, ServerListState>(
-      buildWhen: serversBodyBuildWhen,
-      builder: (context, state) {
+    // Highlight follows the real VPN session, not the stored selection —
+    // a tile lights up while we are connected (or connecting) to it.
+    return BlocSelector<VpnConnectionBloc, VpnConnectionState,
+        ({String? currentServerId, bool sessionActive})>(
+      selector: (state) => (
+        currentServerId: state.currentServer?.id,
+        sessionActive: state.isConnected || state.vpnStatus.isConnecting,
+      ),
+      builder: (context, vpnSession) =>
+          BlocBuilder<ServerListCubit, ServerListState>(
+        buildWhen: serversBodyBuildWhen,
+        builder: (context, state) {
         if (state is ServerListLoading) {
           return const Center(
             child: CircularProgressIndicator(color: AppColors.primary),
@@ -819,7 +785,8 @@ class _VpnServerList extends StatelessWidget {
                   ),
                   if (isExpanded)
                     ...group.servers.map((server) {
-                      final isSelected = server.id == state.selectedServerId;
+                      final isSelected = vpnSession.sessionActive &&
+                          server.id == vpnSession.currentServerId;
 
                       return Listener(
                         behavior: HitTestBehavior.translucent,
@@ -847,7 +814,8 @@ class _VpnServerList extends StatelessWidget {
             );
           },
         );
-      },
+        },
+      ),
     );
   }
 }
@@ -882,7 +850,7 @@ class _SubscriptionPingButton extends StatelessWidget {
               ),
             )
           : Icon(
-              Icons.speed_rounded,
+              Icons.radar_rounded,
               color: enabled
                   ? AppColors.primary
                   : AppColors.primary.withValues(alpha: 0.38),

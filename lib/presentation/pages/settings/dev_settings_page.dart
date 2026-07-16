@@ -12,7 +12,7 @@ import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.d
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
 import 'package:vless_vpn_app/presentation/widgets/vk_turn_subscription_info_card.dart';
 import 'package:vless_vpn_app/presentation/widgets/vk_turn_tunnel_params_card.dart';
-import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
 
 class DevSettingsPage extends StatefulWidget {
@@ -70,8 +70,7 @@ class _DevSettingsPageState extends State<DevSettingsPage> {
     final colors = context.colors;
     final strings = context.strings;
 
-    return TechGridBackground(
-      showGlow: false,
+    return AmbientVpnBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(

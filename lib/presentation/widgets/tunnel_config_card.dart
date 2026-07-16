@@ -384,6 +384,10 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
     final vkActive = vkLive || _loading;
     final showStatus = _statusTitle.isNotEmpty || _loading || vkLive;
     final selectedColor = AppColors.accent;
+    // Fluid Ambient glass, mirrors ServerTile.
+    final glassColor = context.isDarkTheme
+        ? Colors.white.withValues(alpha: 0.05)
+        : Colors.white.withValues(alpha: 0.55);
 
     return BlocListener<VpnConnectionBloc, VpnConnectionState>(
       listenWhen: (previous, current) =>
@@ -404,23 +408,24 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
             onTap: storage.hasProfile && !_disconnecting
                 ? () => unawaited(_handleTileTap())
                 : null,
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             child: Ink(
               decoration: BoxDecoration(
                 color: vkActive
-                    ? selectedColor.withValues(alpha: 0.12)
-                    : colors.card,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(
-                  color: vkActive ? selectedColor : colors.border,
-                  width: vkActive ? 1.5 : 1,
-                ),
+                    ? selectedColor.withValues(alpha: 0.14)
+                    : glassColor,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: vkActive
+                    ? Border.all(
+                        color: selectedColor.withValues(alpha: 0.4),
+                      )
+                    : null,
                 boxShadow: vkActive
                     ? [
                         BoxShadow(
-                          color: selectedColor.withValues(alpha: 0.12),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+                          color: selectedColor.withValues(alpha: 0.18),
+                          blurRadius: 24,
+                          spreadRadius: 1,
                         ),
                       ]
                     : null,

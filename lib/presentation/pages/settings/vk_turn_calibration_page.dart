@@ -12,7 +12,7 @@ import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vk_turn_calibration/vk_turn_calibration_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vk_turn_calibration/vk_turn_calibration_state.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
-import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 import 'package:vless_vpn_app/presentation/widgets/vk_turn_proxy_captcha_listener.dart';
 import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
 
@@ -91,8 +91,7 @@ class _VkTurnCalibrationViewState extends State<_VkTurnCalibrationView> {
     final strings = context.strings;
     final hasProfile = TunnelConfigStorage.instance.hasProfile;
 
-    return TechGridBackground(
-      showGlow: false,
+    return AmbientVpnBackground(
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {

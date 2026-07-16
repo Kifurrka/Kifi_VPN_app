@@ -18,7 +18,7 @@ import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
-import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -105,8 +105,7 @@ class _SettingsPageState extends State<SettingsPage> {
       Brightness.light => 'System · Light',
     };
 
-    return TechGridBackground(
-      showGlow: false,
+    return AmbientVpnBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(

@@ -9,7 +9,7 @@ import 'package:vless_vpn_app/data/datasources/installed_apps_datasource.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
-import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 
 class SplitTunnelPage extends StatefulWidget {
   const SplitTunnelPage({super.key});
@@ -66,8 +66,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
     final strings = context.strings;
     final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
-    return TechGridBackground(
-      showGlow: false,
+    return AmbientVpnBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(

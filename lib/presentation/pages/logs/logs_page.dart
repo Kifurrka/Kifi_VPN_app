@@ -6,7 +6,7 @@ import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/core/platform/platform_utils.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/data/datasources/singbox_platform_datasource.dart';
-import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
@@ -57,8 +57,7 @@ class _LogsPageState extends State<LogsPage> {
     final strings = context.strings;
     final colors = context.colors;
 
-    return TechGridBackground(
-      showGlow: false,
+    return AmbientVpnBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(

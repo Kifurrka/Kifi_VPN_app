@@ -56,6 +56,10 @@ class ServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final selectedColor = AppColors.accent;
+    // Fluid Ambient glass: translucent surface floating on the light field.
+    final glassColor = context.isDarkTheme
+        ? Colors.white.withValues(alpha: 0.05)
+        : Colors.white.withValues(alpha: 0.55);
 
     return Dismissible(
       key: Key(server.id),
@@ -93,23 +97,24 @@ class ServerTile extends StatelessWidget {
             enabled: holdEnabled && onHoldTriggered != null,
             onTriggered: onHoldTriggered,
             onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             child: Ink(
               decoration: BoxDecoration(
                 color: isSelected
-                    ? selectedColor.withValues(alpha: 0.12)
-                    : colors.card,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(
-                  color: isSelected ? selectedColor : colors.border,
-                  width: isSelected ? 1.5 : 1,
-                ),
+                    ? selectedColor.withValues(alpha: 0.14)
+                    : glassColor,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: isSelected
+                    ? Border.all(
+                        color: selectedColor.withValues(alpha: 0.4),
+                      )
+                    : null,
                 boxShadow: isSelected
                     ? [
                         BoxShadow(
-                          color: selectedColor.withValues(alpha: 0.12),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+                          color: selectedColor.withValues(alpha: 0.18),
+                          blurRadius: 24,
+                          spreadRadius: 1,
                         ),
                       ]
                     : null,

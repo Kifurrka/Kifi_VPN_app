@@ -32,18 +32,9 @@ class AppShell extends StatelessWidget {
     return Scaffold(
       backgroundColor: colors.background,
       body: navigationShell,
+      // Fluid Ambient: the nav floats on the night sky — no border, no shadow.
       bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          border: Border(top: BorderSide(color: colors.border)),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.06),
-              blurRadius: 20,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
+        color: colors.background,
         child: SafeArea(
           top: false,
           child: NavigationBar(

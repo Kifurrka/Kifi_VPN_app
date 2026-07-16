@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
+import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
 
 /// Fluid Ambient palette: breathing light blobs tinted by VPN status.
 List<Color> ambientPaletteFor(VpnConnectionStatus status) {
@@ -50,6 +52,46 @@ class AmbientRippleController extends ChangeNotifier {
   }
 }
 
+/// [AmbientBackground] that follows the live VPN status when a
+/// [VpnConnectionBloc] is available above it, and stays calm otherwise.
+class AmbientVpnBackground extends StatelessWidget {
+  final Widget child;
+  final AmbientRippleController? rippleController;
+
+  const AmbientVpnBackground({
+    super.key,
+    required this.child,
+    this.rippleController,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    VpnConnectionBloc? bloc;
+    try {
+      bloc = context.read<VpnConnectionBloc>();
+    } catch (_) {
+      // Pages outside the shell have no VPN bloc — stay on the calm palette.
+      bloc = null;
+    }
+    if (bloc == null) {
+      return AmbientBackground(
+        status: VpnConnectionStatus.disconnected,
+        rippleController: rippleController,
+        child: child,
+      );
+    }
+    return BlocSelector<VpnConnectionBloc, VpnConnectionState,
+        VpnConnectionStatus>(
+      selector: (state) => state.vpnStatus.status,
+      builder: (context, status) => AmbientBackground(
+        status: status,
+        rippleController: rippleController,
+        child: child,
+      ),
+    );
+  }
+}
+
 /// Deep night-sky background with slowly drifting, breathing light blobs.
 /// The palette cross-fades with VPN status; taps can send a light wave
 /// across the screen via [rippleController].
@@ -83,7 +125,7 @@ class _Ripple {
 
 class _AmbientBackgroundState extends State<AmbientBackground>
     with TickerProviderStateMixin {
-  static const _rippleDuration = Duration(milliseconds: 1400);
+  static const _rippleDuration = Duration(milliseconds: 2100);
 
   late final AnimationController _breath;
   late final AnimationController _shift;

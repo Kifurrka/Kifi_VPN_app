@@ -17,7 +17,7 @@ import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/tspu_audit/tspu_audit_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/tspu_audit/tspu_audit_state.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
-import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 
 class TspuAuditPage extends StatelessWidget {
   const TspuAuditPage({super.key});
@@ -28,8 +28,7 @@ class TspuAuditPage extends StatelessWidget {
       future: sl<GetTspuAuditSettings>()(),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return TechGridBackground(
-            showGlow: false,
+          return AmbientVpnBackground(
             child: Scaffold(
               backgroundColor: Colors.transparent,
               appBar: AppBar(backgroundColor: Colors.transparent),
@@ -163,8 +162,7 @@ class _TspuAuditViewState extends State<_TspuAuditView> {
     final strings = context.strings;
     final colors = context.colors;
 
-    return TechGridBackground(
-      showGlow: false,
+    return AmbientVpnBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(

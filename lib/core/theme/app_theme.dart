@@ -14,13 +14,14 @@ class AppColors {
   static const Color switchOffDark = Color(0xFF64748B);
   static const Color switchOffLight = Color(0xFF94A3B8);
 
-  // Dark surfaces — near-black tech base
-  static const Color darkBackground = Color(0xFF080810);
-  static const Color darkSurface = Color(0xFF10101C);
-  static const Color darkCard = Color(0xFF141428);
-  static const Color darkBorder = Color(0xFF2A2A48);
-  static const Color darkElevated = Color(0xFF1A1A34);
-  static const Color darkGrid = Color(0xFF1E1E38);
+  // Dark surfaces — Fluid Ambient night sky (deep blue-grey)
+  static const Color darkBackground = Color(0xFF0A0E1C);
+  static const Color darkSurface = Color(0xFF0E1424);
+  static const Color darkCard = Color(0xFF121A2E);
+  // Hairline instead of a heavy border: soft white overlay.
+  static const Color darkBorder = Color(0x1EFFFFFF);
+  static const Color darkElevated = Color(0xFF18203A);
+  static const Color darkGrid = Color(0xFF16203A);
 
   // Light surfaces
   static const Color lightBackground = Color(0xFFF4F4FA);
