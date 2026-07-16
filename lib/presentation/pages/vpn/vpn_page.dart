@@ -100,8 +100,7 @@ class VpnPage extends StatefulWidget {
   State<VpnPage> createState() => _VpnPageState();
 }
 
-class _VpnPageState extends State<VpnPage>
-    with AutomaticKeepAliveClientMixin {
+class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
   final AmbientRippleController _rippleController = AmbientRippleController();
 
   /// Last pointer-down position on a tile; the light wave starts here.
@@ -282,47 +281,47 @@ class _VpnPageState extends State<VpnPage>
     AppStrings strings,
   ) {
     return BlocListener<VpnConnectionBloc, VpnConnectionState>(
-        listenWhen: (previous, current) =>
-            current.vpnStatus.status == VpnConnectionStatus.error &&
-            current.errorMessage != null,
-        listener: (context, state) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(strings.errorPrefix(state.errorMessage!)),
-              backgroundColor: colors.card,
-            ),
-          );
-        },
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: _VpnHeader(strings: strings, colors: colors),
-              ),
-              const SizedBox(height: 16),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: RepaintBoundary(child: _VpnTrafficSection()),
-              ),
-              const SizedBox(height: 12),
-              Expanded(child: _VpnServerList(
-                onAdd: _handleAdd,
-                onPingAll: _pingAll,
-                onRefreshSubscription: _refreshSubscription,
-                onDeleteServer: _deleteServer,
-                onDeleteGroup: _deleteGroup,
-                onServerTap: _handleServerTap,
-                onTilePointerDown: (position) =>
-                    _pendingTapPosition = position,
-                onVkToggleTap: (willConnect) =>
-                    _fireRipple(willConnect: willConnect),
-              )),
-            ],
+      listenWhen: (previous, current) =>
+          current.vpnStatus.status == VpnConnectionStatus.error &&
+          current.errorMessage != null,
+      listener: (context, state) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(strings.errorPrefix(state.errorMessage!)),
+            backgroundColor: colors.card,
           ),
+        );
+      },
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _VpnHeader(strings: strings, colors: colors),
+            ),
+            const SizedBox(height: 16),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: RepaintBoundary(child: _VpnTrafficSection()),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+                child: _VpnServerList(
+              onAdd: _handleAdd,
+              onPingAll: _pingAll,
+              onRefreshSubscription: _refreshSubscription,
+              onDeleteServer: _deleteServer,
+              onDeleteGroup: _deleteGroup,
+              onServerTap: _handleServerTap,
+              onTilePointerDown: (position) => _pendingTapPosition = position,
+              onVkToggleTap: (willConnect) =>
+                  _fireRipple(willConnect: willConnect),
+            )),
+          ],
         ),
+      ),
     );
   }
 }
@@ -373,25 +372,17 @@ class _VpnHeader extends StatelessWidget {
             ],
           ),
         ),
-        // Config entry — a frosted circle floating on the light field.
+        // Config entry — a bare icon floating on the light field,
+        // sized to mirror the app logo on the left.
         AmbientTapWave(
-          child: Material(
-            color: context.isDarkTheme
-                ? Colors.white.withValues(alpha: 0.07)
-                : Colors.black.withValues(alpha: 0.05),
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => context.go(RouteConstants.settings),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Icon(
-                  Icons.tune_rounded,
-                  size: 20,
-                  color: colors.textPrimary.withValues(alpha: 0.85),
-                ),
-              ),
+          child: IconButton(
+            tooltip: strings.configTitle,
+            onPressed: () => context.go(RouteConstants.settings),
+            iconSize: 28,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            icon: Icon(
+              Icons.tune_rounded,
+              color: colors.textPrimary.withValues(alpha: 0.85),
             ),
           ),
         ),
@@ -473,8 +464,8 @@ class _VpnTrafficSection extends StatelessWidget {
             );
           },
           builder: (context, pingData) {
-            final isVkTurn = trafficData.currentServerId ==
-                AppConstants.vkTurnProxyServerId;
+            final isVkTurn =
+                trafficData.currentServerId == AppConstants.vkTurnProxyServerId;
             if (isVkTurn && trafficData.isConnected) {
               return StreamBuilder<VkTurnProxyStatus>(
                 stream: VkTurnProxyService.instance.statusStream,
@@ -556,8 +547,7 @@ class _VpnActionsBar extends StatelessWidget {
         buildWhen: serversAppBarBuildWhen,
         builder: (context, state) {
           final loadedState = state is ServerListLoaded ? state : null;
-          final loaded =
-              loadedState != null && loadedState.servers.isNotEmpty;
+          final loaded = loadedState != null && loadedState.servers.isNotEmpty;
           final isPinging = loadedState?.isPinging ?? false;
           final isRestoringVpn = loadedState?.isRestoringVpn ?? false;
           final isBusy = isPinging || isRestoringVpn;
@@ -577,46 +567,45 @@ class _VpnActionsBar extends StatelessWidget {
                 ),
               ),
               if (showSpeedActions)
-              AmbientTapWave(
-                child: IconButton(
-                  tooltip:
-                      isRestoringVpn ? strings.restoringVpn : strings.pingAll,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: loaded && !isBusy ? onPingAll : null,
-                  icon: isRestoringVpn
-                      ? const Icon(
-                          Icons.sync_rounded,
-                          size: 20,
-                          color: AppColors.accent,
-                        )
-                      : isPinging
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.primary,
+                AmbientTapWave(
+                  child: IconButton(
+                    tooltip:
+                        isRestoringVpn ? strings.restoringVpn : strings.pingAll,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: loaded && !isBusy ? onPingAll : null,
+                    icon: isRestoringVpn
+                        ? const Icon(
+                            Icons.sync_rounded,
+                            size: 20,
+                            color: AppColors.accent,
+                          )
+                        : isPinging
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.primary,
+                                ),
+                              )
+                            : SpeedometerIcon(
+                                size: 20,
+                                color: loaded && !isBusy
+                                    ? colors.textPrimary.withValues(alpha: 0.85)
+                                    : colors.textPrimary
+                                        .withValues(alpha: 0.35),
                               ),
-                            )
-                          : SpeedometerIcon(
-                              size: 20,
-                              color: loaded && !isBusy
-                                  ? colors.textPrimary.withValues(alpha: 0.85)
-                                  : colors.textPrimary
-                                      .withValues(alpha: 0.35),
-                            ),
+                  ),
                 ),
-              ),
               if (showSpeedActions)
-              AmbientTapWave(
-                child: IconButton(
-                  tooltip: strings.refreshSubscription,
-                  visualDensity: VisualDensity.compact,
-                  onPressed:
-                      loaded && !isBusy ? onRefreshSubscription : null,
-                  icon: const Icon(Icons.sync_rounded, size: 20),
+                AmbientTapWave(
+                  child: IconButton(
+                    tooltip: strings.refreshSubscription,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: loaded && !isBusy ? onRefreshSubscription : null,
+                    icon: const Icon(Icons.sync_rounded, size: 20),
+                  ),
                 ),
-              ),
               AmbientTapWave(
                 child: IconButton(
                   tooltip: strings.add,
@@ -675,223 +664,238 @@ class _VpnServerList extends StatelessWidget {
           BlocBuilder<ServerListCubit, ServerListState>(
         buildWhen: serversBodyBuildWhen,
         builder: (context, state) {
-        if (state is ServerListLoading) {
-          return const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
-          );
-        }
+          if (state is ServerListLoading) {
+            return const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            );
+          }
 
-        if (state is ServerListError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.error_outline,
-                    color: AppColors.disconnected,
-                    size: 48,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    state.message,
-                    style: AppTypography.mono(
-                      '',
-                      color: colors.textSecondary,
-                      size: 12,
+          if (state is ServerListError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: AppColors.disconnected,
+                      size: 48,
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () =>
-                        context.read<ServerListCubit>().loadServers(),
-                    child: Text(strings.retry),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-
-        if (state is! ServerListLoaded) return const SizedBox.shrink();
-
-        final vkSectionVisible = state.vkTurnProxySectionVisible;
-        Widget buildActionsBar({required bool showSpeedActions}) => Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: _VpnActionsBar(
-                onAdd: onAdd,
-                onPingAll: onPingAll,
-                onRefreshSubscription: onRefreshSubscription,
-                showSpeedActions: showSpeedActions,
+                    const SizedBox(height: 12),
+                    Text(
+                      state.message,
+                      style: AppTypography.mono(
+                        '',
+                        color: colors.textSecondary,
+                        size: 12,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () =>
+                          context.read<ServerListCubit>().loadServers(),
+                      child: Text(strings.retry),
+                    ),
+                  ],
+                ),
               ),
             );
+          }
 
-        if (state.servers.isEmpty) {
-          final actionsBar = buildActionsBar(showSpeedActions: true);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
-            children: [
-              actionsBar,
-              Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (event) => onTilePointerDown(event.position),
-                child: VkTurnProxySection(
-                  sectionVisible: vkSectionVisible,
-                  unlocked: state.vkTurnProxyUnlocked,
-                  onToggleTap: onVkToggleTap,
-                ),
-              ),
-              _EmptyState(onAdd: onAdd, strings: strings),
-            ],
-          );
-        }
+          if (state is! ServerListLoaded) return const SizedBox.shrink();
 
-        final groups = ServerGrouper.group(
-          state.servers,
-          groupOrder: state.subscriptionGroupOrder,
-        );
-        final subscriptionGroups =
-            groups.where((g) => g.id != 'direct').toList();
-        final cubit = context.read<ServerListCubit>();
-
-        // A lone subscription carries its own controls on the header, so
-        // the global ping/refresh buttons in the bar are redundant.
-        final singleSubscriptionOnly =
-            groups.length == 1 && subscriptionGroups.length == 1;
-        final actionsBar =
-            buildActionsBar(showSpeedActions: !singleSubscriptionOnly);
-
-        // Slot 0 — actions bar, optional slot 1 — VK TURN tile.
-        final vkSlotCount = vkSectionVisible ? 1 : 0;
-        final headerCount = 1 + vkSlotCount;
-
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
-          itemCount: groups.length + headerCount,
-          itemBuilder: (context, index) {
-            if (index == 0) return actionsBar;
-            if (vkSectionVisible && index == 1) {
-              return Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (event) => onTilePointerDown(event.position),
-                child: VkTurnProxySection(
-                  sectionVisible: true,
-                  unlocked: state.vkTurnProxyUnlocked,
-                  onToggleTap: onVkToggleTap,
+          final vkSectionVisible = state.vkTurnProxySectionVisible;
+          Widget buildActionsBar({required bool showSpeedActions}) => Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: _VpnActionsBar(
+                  onAdd: onAdd,
+                  onPingAll: onPingAll,
+                  onRefreshSubscription: onRefreshSubscription,
+                  showSpeedActions: showSpeedActions,
                 ),
               );
-            }
-            final groupIndex = index - headerCount;
-            final group = groups[groupIndex];
-            final isExpanded = !state.collapsedGroupIds.contains(group.id);
 
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SectionHeader(
-                    title: group.id == 'direct'
-                        ? strings.directLinks
-                        : strings.subscriptionGroup,
-                    subtitle: group.subtitle,
-                    isExpanded: isExpanded,
-                    expandTooltip: isExpanded
-                        ? strings.collapseGroup
-                        : strings.expandGroup,
-                    onTap: group.servers.isNotEmpty
-                        ? () => cubit.toggleGroupExpanded(group.id)
-                        : null,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (group.id != 'direct')
-                          _SubscriptionPingButton(
-                            enabled:
-                                !state.isPinging && !state.isRestoringVpn,
-                            isAnimating: state.isPinging &&
-                                state.pingingSourceGroupId == group.id,
-                            tooltip: strings.pingSubscription,
-                            onPressed: () =>
-                                cubit.pingAll(sourceGroupId: group.id),
-                          ),
-                        // The only subscription gets an inline refresh.
-                        if (group.id != 'direct' &&
-                            subscriptionGroups.length == 1)
-                          AmbientTapWave(
-                            child: IconButton(
-                              tooltip: strings.refreshSubscription,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 36,
-                                minHeight: 36,
-                              ),
-                              onPressed:
-                                  !state.isPinging && !state.isRestoringVpn
-                                      ? onRefreshSubscription
-                                      : null,
-                              icon: Icon(
-                                Icons.sync_rounded,
-                                size: 20,
-                                color: !state.isPinging &&
-                                        !state.isRestoringVpn
-                                    ? AppColors.primary
-                                    : AppColors.primary
-                                        .withValues(alpha: 0.38),
-                              ),
-                            ),
-                          ),
-                        _GroupMenu(
-                          isDirect: group.id == 'direct',
-                          onRefresh: group.id != 'direct'
-                              ? onRefreshSubscription
-                              : null,
-                          onMoveToTop: group.id != 'direct' &&
-                                  subscriptionGroups.isNotEmpty &&
-                                  subscriptionGroups.first.id != group.id
-                              ? () =>
-                                  cubit.moveSubscriptionGroupToTop(group.id)
-                              : null,
-                          onDelete: () => onDeleteGroup(group),
-                          strings: strings,
-                          color: colors.textSecondary,
+          if (state.servers.isEmpty) {
+            // Nodes bar stays pinned; only the content below scrolls.
+            return Column(
+              children: [
+                const SizedBox(height: 4),
+                buildActionsBar(showSpeedActions: true),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (event) =>
+                            onTilePointerDown(event.position),
+                        child: VkTurnProxySection(
+                          sectionVisible: vkSectionVisible,
+                          unlocked: state.vkTurnProxyUnlocked,
+                          onToggleTap: onVkToggleTap,
                         ),
-                      ],
-                    ),
+                      ),
+                      _EmptyState(onAdd: onAdd, strings: strings),
+                    ],
                   ),
-                  if (isExpanded)
-                    ...group.servers.map((server) {
-                      final isSelected = vpnSession.sessionActive &&
-                          server.id == vpnSession.currentServerId;
+                ),
+              ],
+            );
+          }
 
+          final groups = ServerGrouper.group(
+            state.servers,
+            groupOrder: state.subscriptionGroupOrder,
+          );
+          final subscriptionGroups =
+              groups.where((g) => g.id != 'direct').toList();
+          final cubit = context.read<ServerListCubit>();
+
+          // A lone subscription carries its own controls on the header, so
+          // the global ping/refresh buttons in the bar are redundant.
+          final singleSubscriptionOnly =
+              groups.length == 1 && subscriptionGroups.length == 1;
+          // Nodes bar stays pinned above the scrolling list.
+          // Optional slot 0 of the list — VK TURN tile.
+          final headerCount = vkSectionVisible ? 1 : 0;
+
+          return Column(
+            children: [
+              const SizedBox(height: 4),
+              buildActionsBar(showSpeedActions: !singleSubscriptionOnly),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemCount: groups.length + headerCount,
+                  itemBuilder: (context, index) {
+                    if (vkSectionVisible && index == 0) {
                       return Listener(
                         behavior: HitTestBehavior.translucent,
                         onPointerDown: (event) =>
                             onTilePointerDown(event.position),
-                        child: ServerTile(
-                          server: server,
-                          isSelected: isSelected,
-                          pingTarget: state.pingTarget,
-                          pingThresholds: state.pingThresholds,
-                          holdEnabled: state.configEditingEnabled,
-                          onHoldTriggered: state.configEditingEnabled
-                              ? () => context.push(
-                                    RouteConstants.serverInspector,
-                                    extra: server,
-                                  )
-                              : null,
-                          onTap: () => unawaited(onServerTap(server)),
-                          onDelete: () => onDeleteServer(server),
+                        child: VkTurnProxySection(
+                          sectionVisible: true,
+                          unlocked: state.vkTurnProxyUnlocked,
+                          onToggleTap: onVkToggleTap,
                         ),
                       );
-                    }),
-                ],
+                    }
+                    final groupIndex = index - headerCount;
+                    final group = groups[groupIndex];
+                    final isExpanded =
+                        !state.collapsedGroupIds.contains(group.id);
+
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SectionHeader(
+                            title: group.id == 'direct'
+                                ? strings.directLinks
+                                : strings.subscriptionGroup,
+                            subtitle: group.subtitle,
+                            isExpanded: isExpanded,
+                            expandTooltip: isExpanded
+                                ? strings.collapseGroup
+                                : strings.expandGroup,
+                            onTap: group.servers.isNotEmpty
+                                ? () => cubit.toggleGroupExpanded(group.id)
+                                : null,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (group.id != 'direct')
+                                  _SubscriptionPingButton(
+                                    enabled: !state.isPinging &&
+                                        !state.isRestoringVpn,
+                                    isAnimating: state.isPinging &&
+                                        state.pingingSourceGroupId == group.id,
+                                    tooltip: strings.pingSubscription,
+                                    onPressed: () =>
+                                        cubit.pingAll(sourceGroupId: group.id),
+                                  ),
+                                // The only subscription gets an inline refresh.
+                                if (group.id != 'direct' &&
+                                    subscriptionGroups.length == 1)
+                                  AmbientTapWave(
+                                    child: IconButton(
+                                      tooltip: strings.refreshSubscription,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 36,
+                                        minHeight: 36,
+                                      ),
+                                      onPressed: !state.isPinging &&
+                                              !state.isRestoringVpn
+                                          ? onRefreshSubscription
+                                          : null,
+                                      icon: Icon(
+                                        Icons.sync_rounded,
+                                        size: 20,
+                                        color: !state.isPinging &&
+                                                !state.isRestoringVpn
+                                            ? AppColors.primary
+                                            : AppColors.primary
+                                                .withValues(alpha: 0.38),
+                                      ),
+                                    ),
+                                  ),
+                                _GroupMenu(
+                                  isDirect: group.id == 'direct',
+                                  onRefresh: group.id != 'direct'
+                                      ? onRefreshSubscription
+                                      : null,
+                                  onMoveToTop: group.id != 'direct' &&
+                                          subscriptionGroups.isNotEmpty &&
+                                          subscriptionGroups.first.id !=
+                                              group.id
+                                      ? () => cubit
+                                          .moveSubscriptionGroupToTop(group.id)
+                                      : null,
+                                  onDelete: () => onDeleteGroup(group),
+                                  strings: strings,
+                                  color: colors.textSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (isExpanded)
+                            ...group.servers.map((server) {
+                              final isSelected = vpnSession.sessionActive &&
+                                  server.id == vpnSession.currentServerId;
+
+                              return Listener(
+                                behavior: HitTestBehavior.translucent,
+                                onPointerDown: (event) =>
+                                    onTilePointerDown(event.position),
+                                child: ServerTile(
+                                  server: server,
+                                  isSelected: isSelected,
+                                  pingTarget: state.pingTarget,
+                                  pingThresholds: state.pingThresholds,
+                                  holdEnabled: state.configEditingEnabled,
+                                  onHoldTriggered: state.configEditingEnabled
+                                      ? () => context.push(
+                                            RouteConstants.serverInspector,
+                                            extra: server,
+                                          )
+                                      : null,
+                                  onTap: () => unawaited(onServerTap(server)),
+                                  onDelete: () => onDeleteServer(server),
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
-            );
-          },
-        );
+            ],
+          );
         },
       ),
     );
@@ -960,54 +964,54 @@ class _GroupMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return AmbientTapWave(
       child: PopupMenuButton<String>(
-      icon: Icon(Icons.more_vert_rounded, color: color, size: 20),
-      onSelected: (value) {
-        if (value == 'refresh') onRefresh?.call();
-        if (value == 'move_top') onMoveToTop?.call();
-        if (value == 'delete') onDelete();
-      },
-      itemBuilder: (context) => [
-        if (!isDirect && onRefresh != null)
+        icon: Icon(Icons.more_vert_rounded, color: color, size: 20),
+        onSelected: (value) {
+          if (value == 'refresh') onRefresh?.call();
+          if (value == 'move_top') onMoveToTop?.call();
+          if (value == 'delete') onDelete();
+        },
+        itemBuilder: (context) => [
+          if (!isDirect && onRefresh != null)
+            PopupMenuItem(
+              value: 'refresh',
+              child: Row(
+                children: [
+                  const Icon(Icons.cloud_sync_rounded, size: 18),
+                  const SizedBox(width: 10),
+                  Text(strings.refreshSubscription),
+                ],
+              ),
+            ),
+          if (!isDirect && onMoveToTop != null)
+            PopupMenuItem(
+              value: 'move_top',
+              child: Row(
+                children: [
+                  const Icon(Icons.vertical_align_top_rounded, size: 18),
+                  const SizedBox(width: 10),
+                  Text(strings.moveSubscriptionToTop),
+                ],
+              ),
+            ),
           PopupMenuItem(
-            value: 'refresh',
+            value: 'delete',
             child: Row(
               children: [
-                const Icon(Icons.cloud_sync_rounded, size: 18),
+                const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 18,
+                  color: AppColors.disconnected,
+                ),
                 const SizedBox(width: 10),
-                Text(strings.refreshSubscription),
+                Text(
+                  isDirect
+                      ? strings.deleteDirectLinks
+                      : strings.deleteSubscription,
+                ),
               ],
             ),
           ),
-        if (!isDirect && onMoveToTop != null)
-          PopupMenuItem(
-            value: 'move_top',
-            child: Row(
-              children: [
-                const Icon(Icons.vertical_align_top_rounded, size: 18),
-                const SizedBox(width: 10),
-                Text(strings.moveSubscriptionToTop),
-              ],
-            ),
-          ),
-        PopupMenuItem(
-          value: 'delete',
-          child: Row(
-            children: [
-              const Icon(
-                Icons.delete_outline_rounded,
-                size: 18,
-                color: AppColors.disconnected,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                isDirect
-                    ? strings.deleteDirectLinks
-                    : strings.deleteSubscription,
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
       ),
     );
   }

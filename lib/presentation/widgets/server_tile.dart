@@ -56,10 +56,6 @@ class ServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final selectedColor = AppColors.accent;
-    // Fluid Ambient glass: translucent surface floating on the light field.
-    final glassColor = context.isDarkTheme
-        ? Colors.white.withValues(alpha: 0.05)
-        : Colors.white.withValues(alpha: 0.55);
 
     return Dismissible(
       key: Key(server.id),
@@ -102,7 +98,7 @@ class ServerTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isSelected
                     ? selectedColor.withValues(alpha: 0.14)
-                    : glassColor,
+                    : colors.card,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
                 border: isSelected
                     ? Border.all(
