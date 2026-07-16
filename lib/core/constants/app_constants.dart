@@ -57,6 +57,9 @@ class AppConstants {
   static const int vkTurnProxyMtuStep = 5;
   static const int vkTurnProxyDefaultStreams = 16;
   static const int vkTurnProxyMaxStreams = 22;
+  /// WireGuard persistent keepalive (seconds) — keeps the TURN relay binding and
+  /// server-side session alive across idle gaps on VK TURN.
+  static const int vkTurnKeepaliveSeconds = 25;
 
   /// Rounds [value] to the nearest multiple of [vkTurnProxyMtuStep].
   static int snapVkTurnMtu(int value) {
