@@ -22,6 +22,7 @@ import 'package:vless_vpn_app/presentation/pages/servers/servers_page_helpers.da
 import 'package:vless_vpn_app/presentation/widgets/add_server_sheet.dart';
 import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_traffic_panel.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/speedometer_icon.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
 import 'package:vless_vpn_app/presentation/widgets/server_tile.dart';
 import 'package:vless_vpn_app/presentation/widgets/vk_turn_proxy_section.dart';
@@ -548,42 +549,55 @@ class _VpnActionsBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              IconButton(
-                tooltip:
-                    isRestoringVpn ? strings.restoringVpn : strings.pingAll,
-                visualDensity: VisualDensity.compact,
-                onPressed: loaded && !isBusy ? onPingAll : null,
-                icon: isRestoringVpn
-                    ? const Icon(
-                        Icons.sync_rounded,
-                        size: 20,
-                        color: AppColors.accent,
-                      )
-                    : isPinging
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primary,
+              AmbientTapWave(
+                child: IconButton(
+                  tooltip:
+                      isRestoringVpn ? strings.restoringVpn : strings.pingAll,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: loaded && !isBusy ? onPingAll : null,
+                  icon: isRestoringVpn
+                      ? const Icon(
+                          Icons.sync_rounded,
+                          size: 20,
+                          color: AppColors.accent,
+                        )
+                      : isPinging
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primary,
+                              ),
+                            )
+                          : SpeedometerIcon(
+                              size: 20,
+                              color: loaded && !isBusy
+                                  ? colors.textPrimary.withValues(alpha: 0.85)
+                                  : colors.textPrimary
+                                      .withValues(alpha: 0.35),
                             ),
-                          )
-                        : const Icon(Icons.radar_rounded, size: 20),
+                ),
               ),
-              IconButton(
-                tooltip: strings.refreshSubscription,
-                visualDensity: VisualDensity.compact,
-                onPressed: loaded && !isBusy ? onRefreshSubscription : null,
-                icon: const Icon(Icons.sync_rounded, size: 20),
+              AmbientTapWave(
+                child: IconButton(
+                  tooltip: strings.refreshSubscription,
+                  visualDensity: VisualDensity.compact,
+                  onPressed:
+                      loaded && !isBusy ? onRefreshSubscription : null,
+                  icon: const Icon(Icons.sync_rounded, size: 20),
+                ),
               ),
-              IconButton(
-                tooltip: strings.add,
-                visualDensity: VisualDensity.compact,
-                onPressed: onAdd,
-                icon: const Icon(
-                  Icons.add_link_rounded,
-                  size: 20,
-                  color: AppColors.primary,
+              AmbientTapWave(
+                child: IconButton(
+                  tooltip: strings.add,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onAdd,
+                  icon: const Icon(
+                    Icons.add_link_rounded,
+                    size: 20,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
             ],
@@ -835,27 +849,28 @@ class _SubscriptionPingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: enabled ? onPressed : null,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-      icon: isAnimating
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: AppColors.primary,
+    return AmbientTapWave(
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: enabled ? onPressed : null,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        icon: isAnimating
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.primary,
+                ),
+              )
+            : SpeedometerIcon(
+                size: 20,
+                color: enabled
+                    ? AppColors.primary
+                    : AppColors.primary.withValues(alpha: 0.38),
               ),
-            )
-          : Icon(
-              Icons.radar_rounded,
-              color: enabled
-                  ? AppColors.primary
-                  : AppColors.primary.withValues(alpha: 0.38),
-              size: 20,
-            ),
+      ),
     );
   }
 }
@@ -879,7 +894,8 @@ class _GroupMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
+    return AmbientTapWave(
+      child: PopupMenuButton<String>(
       icon: Icon(Icons.more_vert_rounded, color: color, size: 20),
       onSelected: (value) {
         if (value == 'refresh') onRefresh?.call();
@@ -928,6 +944,7 @@ class _GroupMenu extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -984,10 +1001,12 @@ class _EmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: onAdd,
-              icon: const Icon(Icons.add_link_rounded),
-              label: Text(strings.addNode),
+            AmbientTapWave(
+              child: ElevatedButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_link_rounded),
+                label: Text(strings.addNode),
+              ),
             ),
           ],
         ),

@@ -260,12 +260,16 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Frosted translucent chip — no fill colour fighting the glass tile.
+    final frost = context.isDarkTheme
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.black.withValues(alpha: 0.05);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: colors.border.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: colors.border),
+        color: frost,
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         label,

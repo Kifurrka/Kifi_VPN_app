@@ -40,15 +40,58 @@ List<Color> ambientPaletteFor(VpnConnectionStatus status) {
 class AmbientRippleController extends ChangeNotifier {
   Offset? _origin;
   Color? _color;
+  double _strength = 1.0;
 
   Offset? get origin => _origin;
   Color? get color => _color;
+  double get strength => _strength;
 
   /// [globalPosition] in global coordinates; [color] tints the wavefront.
-  void ripple(Offset globalPosition, {Color? color}) {
+  /// [strength] scales the wave intensity (1.0 = full connect wave).
+  void ripple(Offset globalPosition, {Color? color, double strength = 1.0}) {
     _origin = globalPosition;
     _color = color;
+    _strength = strength;
     notifyListeners();
+  }
+
+  /// Nearest ripple controller provided by an [AmbientBackground] above.
+  static AmbientRippleController? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_AmbientScope>()
+      ?.controller;
+}
+
+class _AmbientScope extends InheritedWidget {
+  final AmbientRippleController controller;
+
+  const _AmbientScope({required this.controller, required super.child});
+
+  @override
+  bool updateShouldNotify(_AmbientScope oldWidget) =>
+      oldWidget.controller != controller;
+}
+
+/// Wrap any button to emit a weak ambient light wave on press.
+class AmbientTapWave extends StatelessWidget {
+  final Widget child;
+  final double strength;
+
+  const AmbientTapWave({
+    super.key,
+    required this.child,
+    this.strength = 0.35,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AmbientRippleController.maybeOf(context);
+    if (controller == null) return child;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) =>
+          controller.ripple(event.position, strength: strength),
+      child: child,
+    );
   }
 }
 
@@ -115,11 +158,13 @@ class _Ripple {
   final Offset origin;
   final Color color;
   final Duration startedAt;
+  final double strength;
 
   const _Ripple({
     required this.origin,
     required this.color,
     required this.startedAt,
+    required this.strength,
   });
 }
 
@@ -129,10 +174,15 @@ class _AmbientBackgroundState extends State<AmbientBackground>
 
   late final AnimationController _breath;
   late final AnimationController _shift;
+  late final AnimationController _drift;
+  AmbientRippleController? _ownController;
   late List<Color> _fromPalette;
   late List<Color> _toPalette;
   final List<_Ripple> _ripples = [];
   final GlobalKey _paintKey = GlobalKey();
+
+  AmbientRippleController get _effectiveController =>
+      widget.rippleController ?? (_ownController ??= AmbientRippleController());
 
   @override
   void initState() {
@@ -141,6 +191,11 @@ class _AmbientBackgroundState extends State<AmbientBackground>
       vsync: this,
       duration: const Duration(seconds: 14),
     )..repeat();
+    // Slow self-shifting hue drift — the sky lives on its own.
+    _drift = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 50),
+    )..repeat();
     _shift = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -148,15 +203,16 @@ class _AmbientBackgroundState extends State<AmbientBackground>
     );
     _fromPalette = ambientPaletteFor(widget.status);
     _toPalette = _fromPalette;
-    widget.rippleController?.addListener(_onRipple);
+    _effectiveController.addListener(_onRipple);
   }
 
   @override
   void didUpdateWidget(covariant AmbientBackground oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.rippleController != widget.rippleController) {
-      oldWidget.rippleController?.removeListener(_onRipple);
-      widget.rippleController?.addListener(_onRipple);
+      (oldWidget.rippleController ?? _ownController)
+          ?.removeListener(_onRipple);
+      _effectiveController.addListener(_onRipple);
     }
     if (oldWidget.status != widget.status) {
       _fromPalette = _currentPalette();
@@ -174,9 +230,9 @@ class _AmbientBackgroundState extends State<AmbientBackground>
   }
 
   void _onRipple() {
-    final controller = widget.rippleController;
-    final origin = controller?.origin;
-    if (controller == null || origin == null) return;
+    final controller = _effectiveController;
+    final origin = controller.origin;
+    if (origin == null) return;
 
     final box = _paintKey.currentContext?.findRenderObject() as RenderBox?;
     final local = box?.globalToLocal(origin) ?? origin;
@@ -185,15 +241,18 @@ class _AmbientBackgroundState extends State<AmbientBackground>
         origin: local,
         color: controller.color ?? _currentPalette().first,
         startedAt: _breath.lastElapsedDuration ?? Duration.zero,
+        strength: controller.strength,
       ));
     });
   }
 
   @override
   void dispose() {
-    widget.rippleController?.removeListener(_onRipple);
+    (widget.rippleController ?? _ownController)?.removeListener(_onRipple);
+    _ownController?.dispose();
     _breath.dispose();
     _shift.dispose();
+    _drift.dispose();
     super.dispose();
   }
 
@@ -201,52 +260,60 @@ class _AmbientBackgroundState extends State<AmbientBackground>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_breath, _shift]),
-            builder: (context, _) {
-              final now = _breath.lastElapsedDuration ?? Duration.zero;
-              _ripples.removeWhere(
-                (r) => now - r.startedAt > _rippleDuration,
-              );
-              return CustomPaint(
-                key: _paintKey,
-                painter: _AmbientPainter(
-                  breath: _breath.value,
-                  palette: _currentPalette(),
-                  isDark: isDark,
-                  ripples: [
-                    for (final r in _ripples)
-                      (
-                        origin: r.origin,
-                        color: r.color,
-                        progress: ((now - r.startedAt).inMilliseconds /
-                                _rippleDuration.inMilliseconds)
-                            .clamp(0.0, 1.0),
-                      ),
-                  ],
-                ),
-              );
-            },
+    return _AmbientScope(
+      controller: _effectiveController,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_breath, _shift, _drift]),
+              builder: (context, _) {
+                final now = _breath.lastElapsedDuration ?? Duration.zero;
+                _ripples.removeWhere(
+                  (r) => now - r.startedAt > _rippleDuration,
+                );
+                return CustomPaint(
+                  key: _paintKey,
+                  painter: _AmbientPainter(
+                    breath: _breath.value,
+                    drift: _drift.value,
+                    palette: _currentPalette(),
+                    isDark: isDark,
+                    ripples: [
+                      for (final r in _ripples)
+                        (
+                          origin: r.origin,
+                          color: r.color,
+                          strength: r.strength,
+                          progress: ((now - r.startedAt).inMilliseconds /
+                                  _rippleDuration.inMilliseconds)
+                              .clamp(0.0, 1.0),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
-        ),
-        widget.child,
-      ],
+          widget.child,
+        ],
+      ),
     );
   }
 }
 
 class _AmbientPainter extends CustomPainter {
   final double breath;
+  final double drift;
   final List<Color> palette;
   final bool isDark;
-  final List<({Offset origin, Color color, double progress})> ripples;
+  final List<({Offset origin, Color color, double strength, double progress})>
+      ripples;
 
   const _AmbientPainter({
     required this.breath,
+    required this.drift,
     required this.palette,
     required this.isDark,
     required this.ripples,
@@ -254,6 +321,14 @@ class _AmbientPainter extends CustomPainter {
 
   static const _nightSky = Color(0xFF0A0E1C);
   static const _daySky = Color(0xFFF2F4FB);
+
+  /// Slow ambient hue drift so the sky shimmers on its own.
+  Color _drifted(Color color, int index) {
+    final angle =
+        math.sin(2 * math.pi * (drift + index * 0.33)) * 22; // ±22°
+    final hsv = HSVColor.fromColor(color);
+    return hsv.withHue((hsv.hue + angle) % 360).toColor();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -275,7 +350,7 @@ class _AmbientPainter extends CustomPainter {
         size.height * (0.20 + 0.05 * math.cos(t * 0.7)),
       ),
       radius: size.width * 0.75 * pulse,
-      color: palette[0].withValues(alpha: blobAlpha),
+      color: _drifted(palette[0], 0).withValues(alpha: blobAlpha),
     );
     _blob(
       canvas,
@@ -285,7 +360,7 @@ class _AmbientPainter extends CustomPainter {
         size.height * (0.45 + 0.06 * math.sin(t * 0.6)),
       ),
       radius: size.width * 0.65 * (2 - pulse),
-      color: palette[1].withValues(alpha: blobAlpha * 0.8),
+      color: _drifted(palette[1], 1).withValues(alpha: blobAlpha * 0.8),
     );
     _blob(
       canvas,
@@ -295,7 +370,7 @@ class _AmbientPainter extends CustomPainter {
         size.height * (0.92 - 0.04 * math.cos(t)),
       ),
       radius: size.width * 0.7 * pulse,
-      color: palette[2].withValues(alpha: blobAlpha * 0.7),
+      color: _drifted(palette[2], 2).withValues(alpha: blobAlpha * 0.7),
     );
 
     for (final ripple in ripples) {
@@ -321,14 +396,14 @@ class _AmbientPainter extends CustomPainter {
   void _paintRipple(
     Canvas canvas,
     Size size,
-    ({Offset origin, Color color, double progress}) ripple,
+    ({Offset origin, Color color, double strength, double progress}) ripple,
   ) {
     final p = Curves.easeOutCubic.transform(ripple.progress);
     final maxRadius = (size.longestSide) * 1.2;
     final radius = maxRadius * p;
     if (radius <= 0) return;
     final fade = (1 - ripple.progress);
-    final alpha = (isDark ? 0.22 : 0.14) * fade;
+    final alpha = (isDark ? 0.22 : 0.14) * fade * ripple.strength;
     final rect = Rect.fromCircle(center: ripple.origin, radius: radius);
     final paint = Paint()
       ..shader = RadialGradient(
