@@ -236,6 +236,7 @@ class _AmbientTrafficPanelState extends State<AmbientTrafficPanel>
                 icon: Icons.lan_outlined,
                 showPlaceholder: true,
                 thresholds: widget.pingThresholds,
+                useErrorColor: false,
               ),
               const SizedBox(width: 12),
               LatencyBadge(

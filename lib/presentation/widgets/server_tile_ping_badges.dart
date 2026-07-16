@@ -53,6 +53,7 @@ class ServerTileNodePingBadge extends StatelessWidget {
           fontSize: 11,
           thresholds: thresholds,
           unavailableLabel: isQuicProtocol ? 'UDP' : null,
+          useErrorColor: false,
         );
       },
     );

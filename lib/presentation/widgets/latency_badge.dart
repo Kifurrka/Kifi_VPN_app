@@ -24,6 +24,10 @@ class LatencyBadge extends StatelessWidget {
   final PingThresholds thresholds;
   final String? unavailableLabel;
 
+  /// When false, values that would render red (failed/slow ping) fall back
+  /// to the neutral secondary colour instead.
+  final bool useErrorColor;
+
   const LatencyBadge({
     super.key,
     required this.isPinging,
@@ -35,6 +39,7 @@ class LatencyBadge extends StatelessWidget {
     this.fontSize = 10,
     this.thresholds = PingThresholds.defaults,
     this.unavailableLabel,
+    this.useErrorColor = true,
   });
 
   @override
@@ -68,9 +73,12 @@ class LatencyBadge extends StatelessWidget {
 
     final label =
         latencyMs == null ? (unavailableLabel ?? '—') : '$latencyMs ms';
-    final color = latencyMs == null && unavailableLabel != null
+    var color = latencyMs == null && unavailableLabel != null
         ? colors.textSecondary
         : latencyColor(latencyMs, thresholds: thresholds);
+    if (!useErrorColor && color == AppColors.disconnected) {
+      color = colors.textSecondary;
+    }
     final text = prefix.isEmpty ? label : '$prefix: $label';
 
     return _BadgeRow(

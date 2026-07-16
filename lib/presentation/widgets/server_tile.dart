@@ -58,6 +58,10 @@ class ServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final selectedColor = AppColors.accent;
+    // Desaturated grey glass base — calmer than the indigo card colour.
+    final glassBase = context.isDarkTheme
+        ? const Color(0xFF20222B)
+        : const Color(0xFFECECF0);
 
     return Dismissible(
       key: Key(server.id),
@@ -108,7 +112,7 @@ class ServerTile extends StatelessWidget {
                     // Matte fill over the backdrop blur — frosted glass.
                     color: isSelected
                         ? selectedColor.withValues(alpha: 0.14)
-                        : colors.card.withValues(alpha: 0.55),
+                        : glassBase.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                     border: isSelected
                         ? Border.all(
@@ -212,6 +216,7 @@ class ServerTile extends StatelessWidget {
         showPlaceholder: true,
         fontSize: 11,
         thresholds: pingThresholds,
+        useErrorColor: false,
       );
     }
     return ServerTileNodePingBadge(
