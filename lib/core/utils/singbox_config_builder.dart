@@ -234,11 +234,6 @@ class SingBoxConfigBuilder {
       'server_port': listenPort,
       'peer_public_key': server.publicKey,
       'mtu': _vkTurnProxyMtu(vkTurnProxyMtu),
-      // The WG peer is the local bridge (127.0.0.1), but keepalive packets still
-      // travel bridge → TURN relay → WG server, so they keep the relay binding
-      // and the server-side session warm across idle gaps. Without it, long or
-      // bursty sessions can silently stall until traffic forces a rehandshake.
-      'persistent_keepalive_interval': AppConstants.vkTurnKeepaliveSeconds,
     };
   }
 
