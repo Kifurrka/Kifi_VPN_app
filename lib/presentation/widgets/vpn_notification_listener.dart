@@ -4,11 +4,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/services/vpn_command_gateway.dart';
 import 'package:vless_vpn_app/data/datasources/singbox_platform_datasource.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
+import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
@@ -71,10 +71,14 @@ class _VpnNotificationListenerState extends State<VpnNotificationListener> {
       return;
     }
 
-    final vkStorage = TunnelConfigStorage.instance;
-    final serverState = serverListCubit.state;
-    if (serverState is! ServerListLoaded) return;
+    // Cold start from notification: ServerListCubit may still be loading.
+    final serverState = await _waitForServerList(serverListCubit);
+    if (!mounted || serverState == null) {
+      if (mounted) context.go(RouteConstants.servers);
+      return;
+    }
 
+    final vkStorage = TunnelConfigStorage.instance;
     if (VkTurnProxyService.shouldConnectVkTurnFromNotification(
       selectedServerId: serverState.selectedServerId,
       hasVkProfile: vkStorage.hasProfile,
@@ -91,6 +95,13 @@ class _VpnNotificationListenerState extends State<VpnNotificationListener> {
       return;
     }
 
+    // Native reconnect may already have started the tunnel — avoid double connect.
+    final vpnStatus = vpnBloc.state.vpnStatus.status;
+    if (vpnStatus == VpnConnectionStatus.connected ||
+        vpnStatus == VpnConnectionStatus.connecting) {
+      return;
+    }
+
     final splitState = splitCubit.state;
     final splitConfig = splitState is SplitTunnelLoaded
         ? splitState.config
@@ -99,6 +110,23 @@ class _VpnNotificationListenerState extends State<VpnNotificationListener> {
     vpnBloc.add(
       VpnConnectRequested(server: server, splitTunnelConfig: splitConfig),
     );
+  }
+
+  Future<ServerListLoaded?> _waitForServerList(ServerListCubit cubit) async {
+    final current = cubit.state;
+    if (current is ServerListLoaded) return current;
+
+    try {
+      await cubit.stream
+          .firstWhere((s) => s is ServerListLoaded)
+          .timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+    final loaded = cubit.state;
+    return loaded is ServerListLoaded ? loaded : null;
   }
 
   @override

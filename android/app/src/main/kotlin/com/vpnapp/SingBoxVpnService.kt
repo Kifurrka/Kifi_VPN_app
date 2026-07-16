@@ -88,6 +88,9 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         @Volatile var runningInstance: SingBoxVpnService? = null
 
         private const val IFACE_MONITOR_DEBOUNCE_MS = 500L
+        /** Minimum gap between full sing-box reloads triggered by network flaps. */
+        private const val IFACE_RELOAD_COOLDOWN_MS = 90_000L
+        private const val DEFAULT_TUN_MTU = 1420
 
         // SharedPreferences keys for persisting VPN config across service restarts.
         private const val PREFS_NAME                = "vpn_service_prefs"
@@ -223,10 +226,7 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
                     stopVpnTunnel(stopService = false)
                     SingBoxPlugin.notifyDisconnectRequestedFromNotification()
                 } else {
-                    // Connect via Flutter so cancelPing runs before tunnel start.
-                    Log.i(TAG, "ACTION_TOGGLE connect — delegating to Flutter")
-                    AppLaunchHelper.bringToForeground(this)
-                    SingBoxPlugin.notifyConnectRequestedFromNotification()
+                    reconnectFromNotification()
                 }
             }
             ACTION_RELOAD -> {
@@ -273,8 +273,8 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
 
         val builder = Builder().setSession(getString(R.string.vpn_session_name))
 
-        // MTU
-        val mtu = options.mtu.takeIf { it > 0 } ?: 9000
+        // MTU — never fall back to jumbo frames on mobile paths.
+        val mtu = options.mtu.takeIf { it > 0 } ?: DEFAULT_TUN_MTU
         builder.setMtu(mtu)
         Log.d(TAG, "  setMtu($mtu)")
 
@@ -428,6 +428,7 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
     @Volatile private var ifaceListener: InterfaceUpdateListener? = null
     @Volatile private var ifaceCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var lastIfaceHandle: Long = 0L
+    @Volatile private var lastIfaceTransport: String = ""
     private val ifaceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     @Volatile private var ifaceDebounceJob: kotlinx.coroutines.Job? = null
 
@@ -473,13 +474,13 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         // Do NOT reset lastIfaceHandle here. After a reload, startDefaultInterfaceMonitor
         // fires onAvailable for the same network — if handle matches, it is ignored and
         // does not trigger another reload (prevents an infinite reload loop).
+        // Keep lastIfaceTransport as well so the next flap still knows the previous transport.
         ifaceDebounceJob?.cancel()
     }
 
     private fun dispatchIfaceChange(cm: ConnectivityManager, network: Network, reason: String) {
         val handle = network.networkHandle
         if (handle == lastIfaceHandle) return
-        lastIfaceHandle = handle
 
         ifaceDebounceJob?.cancel()
         ifaceDebounceJob = ifaceScope.launch {
@@ -500,10 +501,16 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
             val ifaceIndex = runCatching {
                 java.net.NetworkInterface.getByName(ifaceName)?.index ?: 0
             }.getOrDefault(0)
+            val prevHandle = lastIfaceHandle
+            val prevTransport = lastIfaceTransport
+            lastIfaceHandle = handle
+            lastIfaceTransport = transport
+
             Log.i(
                 TAG,
                 "default interface changed ($reason): iface=$ifaceName idx=$ifaceIndex " +
-                    "metered=$metered transport=$transport",
+                    "metered=$metered transport=$transport " +
+                    "(prevTransport=$prevTransport handle $prevHandle→$handle)",
             )
 
             if (!isTunnelActive) return@launch
@@ -513,10 +520,29 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
                 return@launch
             }
 
+            // Always tell the core about the new default interface.
             try {
                 ifaceListener?.updateDefaultInterface(ifaceName, ifaceIndex, metered, false)
             } catch (e: Exception) {
                 Log.w(TAG, "updateDefaultInterface failed: ${e.message}")
+            }
+
+            // Same physical transport (e.g. LTE tower handoff) — interface update is enough.
+            // Full reload only when Wi‑Fi ↔ cellular (or similar) actually changes.
+            val transportChanged = prevTransport.isNotEmpty() && prevTransport != transport
+            if (!transportChanged) {
+                Log.i(TAG, "network change: same transport ($transport) — skip full reload")
+                return@launch
+            }
+
+            val now = SystemClock.elapsedRealtime()
+            val sinceLast = now - lastReloadAtMs
+            if (lastReloadAtMs > 0L && sinceLast < IFACE_RELOAD_COOLDOWN_MS) {
+                Log.i(
+                    TAG,
+                    "network change: reload cooldown (${sinceLast}ms < ${IFACE_RELOAD_COOLDOWN_MS}ms) — skip",
+                )
+                return@launch
             }
 
             Log.i(TAG, "network change → reloading sing-box config to reconnect outbounds")
@@ -683,6 +709,33 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         Log.i(TAG, "START_STICKY: restoring VPN tunnel from persisted config")
         promoteForeground("connecting")
         startVpnTunnel(config, allowedApps, disallowedApps, splitMode)
+    }
+
+    /**
+     * Notification "Connect" / Reconnect.
+     *
+     * Prefer a native restart from [lastConfig] for ordinary proxy sessions so the
+     * button works even when Flutter has no EventChannel listener yet (app killed
+     * from recents, cold start, etc.). VK TURN still needs the Dart connect flow.
+     */
+    private fun reconnectFromNotification() {
+        val config = lastConfig
+        if (config != null && !isVkTurnConfig(config)) {
+            Log.i(TAG, "ACTION_TOGGLE connect — native reconnect from lastConfig")
+            startVpnTunnel(config, lastAllowedApps, lastDisallowedApps, lastSplitMode)
+            return
+        }
+        Log.i(TAG, "ACTION_TOGGLE connect — delegating to Flutter (VK TURN or no saved config)")
+        AppLaunchHelper.bringToForeground(this)
+        SingBoxPlugin.notifyConnectRequestedFromNotification()
+    }
+
+    private fun isVkTurnConfig(config: String): Boolean {
+        val isVkBootstrap =
+            config.contains("\"final\":\"direct\"") && !config.contains("wg-out-0")
+        if (isVkBootstrap) return true
+        return config.contains("wg-out-0") &&
+            (config.contains("127.0.0.1") || config.contains("\"server\":\"127.0.0.1\""))
     }
 
     private fun startVpnTunnel(
@@ -886,7 +939,13 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
                     // User explicitly stopped VPN — remove persisted config so a
                     // START_STICKY restart does not auto-reconnect.
                     clearPersistedVpnConfig()
+                    lastConfig = null
                     stopSelf()
+                } else {
+                    // Soft disconnect (notification toggle): keep lastConfig in memory
+                    // for Connect/Reconnect, but clear prefs so START_STICKY does not
+                    // silently restore the tunnel while the user left it off.
+                    clearPersistedVpnConfig()
                 }
             } finally {
                 stopVpnInProgress.set(false)
@@ -920,6 +979,9 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
 
                 trafficCallback?.invoke(lastUploadBps, lastDownloadBps)
 
+                // Refreshed every tick so the speed line is live. The expensive parts
+                // (launch intent, PendingIntents, action icons) are cached, and an
+                // unchanged line never reaches NotificationManager.
                 if (commandServer != null) {
                     updateNotification("connected")
                 }
@@ -998,9 +1060,52 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         updateNotification(status)
     }
 
+    // Notification pieces that never change. Resolving the launch intent and each
+    // PendingIntent costs a binder round-trip, so they are built once instead of on
+    // every traffic tick.
+    private val notificationManager: NotificationManager by lazy {
+        getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+    }
+
+    private val openPendingIntent: PendingIntent? by lazy {
+        packageManager.getLaunchIntentForPackage(packageName)?.let {
+            PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+        }
+    }
+
+    private val togglePendingIntent: PendingIntent by lazy {
+        PendingIntent.getService(
+            this, 1,
+            Intent(this, SingBoxVpnService::class.java).apply { action = ACTION_TOGGLE },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private val disconnectAction: Notification.Action by lazy {
+        Notification.Action.Builder(
+            Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+            getString(R.string.notif_action_disconnect),
+            togglePendingIntent,
+        ).build()
+    }
+
+    private val connectAction: Notification.Action by lazy {
+        Notification.Action.Builder(
+            Icon.createWithResource(this, android.R.drawable.ic_menu_upload),
+            getString(R.string.notif_action_connect),
+            togglePendingIntent,
+        ).build()
+    }
+
+    /** status|text of the last posted notification — drops redundant notify() calls. */
+    @Volatile private var lastNotificationKey: String? = null
+
     private fun updateNotification(status: String) {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIFICATION_ID, buildNotification(status))
+        val text = notificationTextFor(status)
+        val key = "$status|$text"
+        if (key == lastNotificationKey) return
+        lastNotificationKey = key
+        notificationManager.notify(NOTIFICATION_ID, buildNotification(status, text))
     }
 
     /**
@@ -1012,28 +1117,21 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
      *                      user can reconnect without opening the app.
      * • **connecting / disconnecting / error** — informational text, no action.
      */
-    private fun buildNotification(status: String): Notification {
+    private fun notificationTextFor(status: String): String = when {
+        status == "connected"      -> buildStatusLine()
+        status == "connecting"     -> getString(R.string.notif_connecting)
+        status == "disconnecting"  -> getString(R.string.notif_disconnecting)
+        status.startsWith("error") -> getString(R.string.notif_error, status.removePrefix("error:"))
+        status == "disconnected"   -> getString(R.string.notif_disconnected)
+        else                       -> getString(R.string.notif_idle)
+    }
+
+    private fun buildNotification(
+        status: String,
+        contentText: String = notificationTextFor(status),
+    ): Notification {
         val isConnected    = (status == "connected")
         val isDisconnected = (status == "disconnected")
-
-        val contentText = when {
-            isConnected                -> buildStatusLine()
-            status == "connecting"     -> getString(R.string.notif_connecting)
-            status == "disconnecting"  -> getString(R.string.notif_disconnecting)
-            status.startsWith("error") -> getString(R.string.notif_error, status.removePrefix("error:"))
-            isDisconnected             -> getString(R.string.notif_disconnected)
-            else                       -> getString(R.string.notif_idle)
-        }
-
-        val openPi = packageManager
-            .getLaunchIntentForPackage(packageName)
-            ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
-
-        val togglePi = PendingIntent.getService(
-            this, 1,
-            Intent(this, SingBoxVpnService::class.java).apply { action = ACTION_TOGGLE },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
 
         val builder = Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setContentTitle(getString(R.string.notif_title))
@@ -1042,23 +1140,13 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
             // Ongoing keeps notification visible and non-dismissible while connected
             // or while service is alive in standby (disconnected).
             .setOngoing(isConnected || isDisconnected)
-            .apply { if (openPi != null) setContentIntent(openPi) }
+            // Per-second speed updates must never re-alert.
+            .setOnlyAlertOnce(true)
+            .apply { openPendingIntent?.let { setContentIntent(it) } }
 
         when {
-            isConnected -> builder.addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
-                    getString(R.string.notif_action_disconnect),
-                    togglePi,
-                ).build()
-            )
-            isDisconnected -> builder.addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(this, android.R.drawable.ic_menu_upload),
-                    getString(R.string.notif_action_connect),
-                    togglePi,
-                ).build()
-            )
+            isConnected    -> builder.addAction(disconnectAction)
+            isDisconnected -> builder.addAction(connectAction)
         }
 
         return builder.build()
@@ -1109,26 +1197,24 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
     // ── Debug helpers ─────────────────────────────────────────────────────
 
     /**
-     * Injects `"output": logPath` and `"level": "debug"` into the log block of the
-     * sing-box JSON config so the Go core writes its messages to a file.
-     * The replacement is safe because we always generate a config that starts with
-     * `{"log":{"level":"info",...}` or `{"log":{"level":"debug",...}`.
+     * Injects `"output": logPath` into the log block. Keeps the config's log level
+     * (info in production configs) — forcing debug on every reload floods disk I/O
+     * and hurts throughput under load.
      */
     private fun injectLogOutput(config: String, logPath: String): String {
-        // Replace the first occurrence of the log level declaration.
-        // Config format: {"log":{"level":"info","timestamp":true},...}
-        //                {"log":{"level":"debug","timestamp":true},...}
-        // We insert  ,"output":"<path>"  right after the level value.
         val pattern = Regex(""""level"\s*:\s*"(info|debug|warn|error|trace)"""")
-        val replaced = pattern.replaceFirst(config,
-            """"level":"debug","output":"$logPath"""")
-        return if (replaced == config) {
+        val match = pattern.find(config)
+        if (match == null) {
             Log.w(TAG, "injectLogOutput: pattern not found — config unchanged")
-            config
-        } else {
-            Log.d(TAG, "injectLogOutput: log → $logPath")
-            replaced
+            return config
         }
+        val level = match.groupValues[1]
+        val replaced = config.replaceRange(
+            match.range,
+            """"level":"$level","output":"$logPath"""",
+        )
+        Log.d(TAG, "injectLogOutput: log → $logPath")
+        return replaced
     }
 
     /** Reads the core's log file and prints every line at INFO level. */

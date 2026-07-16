@@ -47,6 +47,8 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private var statusEventSink: EventChannel.EventSink? = null
     private var trafficEventSink: EventChannel.EventSink? = null
     private var notificationActionSink: EventChannel.EventSink? = null
+    /** Queued while Flutter has no EventChannel listener yet (cold start from notification). */
+    @Volatile private var pendingNotificationAction: String? = null
 
     private var activity: Activity? = null
     private var appContext: Context? = null
@@ -93,9 +95,11 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private fun emitNotificationAction(action: String) {
         val sink = notificationActionSink
         if (sink == null) {
-            Log.w(TAG, "notification $action requested but no Flutter listener")
+            Log.w(TAG, "notification $action requested but no Flutter listener — queued")
+            pendingNotificationAction = action
             return
         }
+        pendingNotificationAction = null
         mainHandler.post { sink.success(action) }
     }
 
@@ -151,6 +155,12 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 override fun onListen(arguments: Any?, sink: EventChannel.EventSink?) {
                     Log.d(TAG, "NotificationAction EventChannel: onListen")
                     notificationActionSink = sink
+                    val pending = pendingNotificationAction
+                    if (pending != null && sink != null) {
+                        pendingNotificationAction = null
+                        Log.i(TAG, "Replaying queued notification action: $pending")
+                        mainHandler.post { sink.success(pending) }
+                    }
                 }
 
                 override fun onCancel(arguments: Any?) {
