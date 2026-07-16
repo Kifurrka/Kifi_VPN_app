@@ -25,7 +25,8 @@ class _SpeedometerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = size.width * 0.095;
+    // Matches the visual weight of stock Material icons (~1.5px at 20).
+    final stroke = size.width * 0.075;
     final center = size.center(Offset.zero);
     final radius = size.width / 2 - stroke;
 

@@ -511,10 +511,15 @@ class _VpnActionsBar extends StatelessWidget {
   final VoidCallback onPingAll;
   final VoidCallback onRefreshSubscription;
 
+  /// Hidden when a single subscription carries its own ping/refresh
+  /// controls on the group header.
+  final bool showSpeedActions;
+
   const _VpnActionsBar({
     required this.onAdd,
     required this.onPingAll,
     required this.onRefreshSubscription,
+    this.showSpeedActions = true,
   });
 
   @override
@@ -549,6 +554,7 @@ class _VpnActionsBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (showSpeedActions)
               AmbientTapWave(
                 child: IconButton(
                   tooltip:
@@ -579,6 +585,7 @@ class _VpnActionsBar extends StatelessWidget {
                             ),
                 ),
               ),
+              if (showSpeedActions)
               AmbientTapWave(
                 child: IconButton(
                   tooltip: strings.refreshSubscription,
@@ -689,16 +696,18 @@ class _VpnServerList extends StatelessWidget {
         if (state is! ServerListLoaded) return const SizedBox.shrink();
 
         final vkSectionVisible = state.vkTurnProxySectionVisible;
-        final actionsBar = Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: _VpnActionsBar(
-            onAdd: onAdd,
-            onPingAll: onPingAll,
-            onRefreshSubscription: onRefreshSubscription,
-          ),
-        );
+        Widget buildActionsBar({required bool showSpeedActions}) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: _VpnActionsBar(
+                onAdd: onAdd,
+                onPingAll: onPingAll,
+                onRefreshSubscription: onRefreshSubscription,
+                showSpeedActions: showSpeedActions,
+              ),
+            );
 
         if (state.servers.isEmpty) {
+          final actionsBar = buildActionsBar(showSpeedActions: true);
           return ListView(
             padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
             children: [
@@ -724,6 +733,13 @@ class _VpnServerList extends StatelessWidget {
         final subscriptionGroups =
             groups.where((g) => g.id != 'direct').toList();
         final cubit = context.read<ServerListCubit>();
+
+        // A lone subscription carries its own controls on the header, so
+        // the global ping/refresh buttons in the bar are redundant.
+        final singleSubscriptionOnly =
+            groups.length == 1 && subscriptionGroups.length == 1;
+        final actionsBar =
+            buildActionsBar(showSpeedActions: !singleSubscriptionOnly);
 
         // Slot 0 — actions bar, optional slot 1 — VK TURN tile.
         final vkSlotCount = vkSectionVisible ? 1 : 0;
@@ -778,6 +794,32 @@ class _VpnServerList extends StatelessWidget {
                             tooltip: strings.pingSubscription,
                             onPressed: () =>
                                 cubit.pingAll(sourceGroupId: group.id),
+                          ),
+                        // The only subscription gets an inline refresh.
+                        if (group.id != 'direct' &&
+                            subscriptionGroups.length == 1)
+                          AmbientTapWave(
+                            child: IconButton(
+                              tooltip: strings.refreshSubscription,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 36,
+                                minHeight: 36,
+                              ),
+                              onPressed:
+                                  !state.isPinging && !state.isRestoringVpn
+                                      ? onRefreshSubscription
+                                      : null,
+                              icon: Icon(
+                                Icons.sync_rounded,
+                                size: 20,
+                                color: !state.isPinging &&
+                                        !state.isRestoringVpn
+                                    ? AppColors.primary
+                                    : AppColors.primary
+                                        .withValues(alpha: 0.38),
+                              ),
+                            ),
                           ),
                         _GroupMenu(
                           isDirect: group.id == 'direct',
