@@ -194,7 +194,7 @@ class _AmbientBackgroundState extends State<AmbientBackground>
     // Slow self-shifting hue drift — the sky lives on its own.
     _drift = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 50),
+      duration: const Duration(seconds: 36),
     )..repeat();
     _shift = AnimationController(
       vsync: this,
@@ -323,9 +323,9 @@ class _AmbientPainter extends CustomPainter {
   static const _daySky = Color(0xFFF2F4FB);
 
   /// Slow ambient hue drift so the sky shimmers on its own.
-  Color _drifted(Color color, int index) {
+  Color _drifted(Color color, int index, {double extraHue = 0}) {
     final angle =
-        math.sin(2 * math.pi * (drift + index * 0.33)) * 22; // ±22°
+        math.sin(2 * math.pi * (drift + index * 0.29)) * 38 + extraHue;
     final hsv = HSVColor.fromColor(color);
     return hsv.withHue((hsv.hue + angle) % 360).toColor();
   }
@@ -338,7 +338,7 @@ class _AmbientPainter extends CustomPainter {
     );
 
     final t = breath * 2 * math.pi;
-    final blobAlpha = isDark ? 0.16 : 0.10;
+    final blobAlpha = isDark ? 0.18 : 0.11;
     final pulse = 0.9 + 0.1 * math.sin(t * 2);
 
     // Three drifting light blobs.
@@ -371,6 +371,19 @@ class _AmbientPainter extends CustomPainter {
       ),
       radius: size.width * 0.7 * pulse,
       color: _drifted(palette[2], 2).withValues(alpha: blobAlpha * 0.7),
+    );
+    // A fourth, complementary accent wandering across the middle —
+    // extra colour so the sky never looks monochrome.
+    _blob(
+      canvas,
+      size,
+      center: Offset(
+        size.width * (0.15 + 0.55 * (0.5 + 0.5 * math.sin(t * 0.4))),
+        size.height * (0.62 + 0.08 * math.sin(t * 0.9)),
+      ),
+      radius: size.width * 0.5 * (2 - pulse),
+      color: _drifted(palette[1], 3, extraHue: 70)
+          .withValues(alpha: blobAlpha * 0.55),
     );
 
     for (final ripple in ripples) {

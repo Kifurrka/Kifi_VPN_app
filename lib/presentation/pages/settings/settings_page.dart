@@ -109,6 +109,10 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => context.go(RouteConstants.home),
+          ),
           title: Text(
             strings.configTitle,
             style: AppTypography.display('', color: colors.textPrimary, size: 22),

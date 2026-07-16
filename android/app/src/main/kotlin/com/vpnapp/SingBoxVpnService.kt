@@ -67,6 +67,7 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         const val EXTRA_ALLOWED_APPS    = "allowed_apps"
         const val EXTRA_DISALLOWED_APPS = "disallowed_apps"
         const val EXTRA_SPLIT_MODE      = "split_mode"
+        const val EXTRA_SERVER_NAME     = "server_name"
 
         private const val NOTIFICATION_CHANNEL_ID = "vless_vpn_channel"
         private const val NOTIFICATION_ID         = 1001
@@ -187,6 +188,7 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
                 val allowedApps    = startIntent.getStringArrayExtra(EXTRA_ALLOWED_APPS)
                 val disallowedApps = startIntent.getStringArrayExtra(EXTRA_DISALLOWED_APPS)
                 val splitMode      = startIntent.getStringExtra(EXTRA_SPLIT_MODE) ?: "none"
+                currentServerName  = startIntent.getStringExtra(EXTRA_SERVER_NAME) ?: ""
 
                 Log.i(TAG, "Config length   : ${config.length} chars")
                 Log.i(TAG, "Config (first 800):\n${config.take(800)}")
@@ -231,6 +233,9 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
             }
             ACTION_RELOAD -> {
                 ensureForeground(resolveNotificationStatus())
+                intent?.getStringExtra(EXTRA_SERVER_NAME)?.takeIf { it.isNotBlank() }?.let {
+                    currentServerName = it
+                }
                 val newConfig = intent?.getStringExtra(EXTRA_CONFIG)
                 if (newConfig != null) {
                     Log.i(TAG, "ACTION_RELOAD: reloading config (${newConfig.length} chars)")
@@ -1097,12 +1102,15 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         ).build()
     }
 
+    /** Name of the connected server — shown as the notification title. */
+    @Volatile private var currentServerName: String = ""
+
     /** status|text of the last posted notification — drops redundant notify() calls. */
     @Volatile private var lastNotificationKey: String? = null
 
     private fun updateNotification(status: String) {
         val text = notificationTextFor(status)
-        val key = "$status|$text"
+        val key = "$status|${notificationTitleFor(status)}|$text"
         if (key == lastNotificationKey) return
         lastNotificationKey = key
         notificationManager.notify(NOTIFICATION_ID, buildNotification(status, text))
@@ -1134,7 +1142,7 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
         val isDisconnected = (status == "disconnected")
 
         val builder = Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(getString(R.string.notif_title))
+            .setContentTitle(notificationTitleFor(status))
             .setContentText(contentText)
             .setSmallIcon(R.drawable.ic_notification)
             // Ongoing keeps notification visible and non-dismissible while connected
@@ -1151,6 +1159,14 @@ class SingBoxVpnService : VpnService(), PlatformInterface, CommandServerHandler 
 
         return builder.build()
     }
+
+    /** Connected server name while the tunnel is up/starting; app name otherwise. */
+    private fun notificationTitleFor(status: String): String =
+        if ((status == "connected" || status == "connecting") && currentServerName.isNotBlank()) {
+            currentServerName
+        } else {
+            getString(R.string.notif_title)
+        }
 
     /** Formats the upload/download speed line shown in the notification body. */
     private fun buildStatusLine(): String {

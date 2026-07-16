@@ -373,6 +373,28 @@ class _VpnHeader extends StatelessWidget {
             ],
           ),
         ),
+        // Config entry — a frosted circle floating on the light field.
+        AmbientTapWave(
+          child: Material(
+            color: context.isDarkTheme
+                ? Colors.white.withValues(alpha: 0.07)
+                : Colors.black.withValues(alpha: 0.05),
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => context.go(RouteConstants.settings),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(
+                  Icons.tune_rounded,
+                  size: 20,
+                  color: colors.textPrimary.withValues(alpha: 0.85),
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

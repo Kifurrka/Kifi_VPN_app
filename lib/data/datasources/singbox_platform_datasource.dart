@@ -12,6 +12,7 @@ abstract class SingBoxPlatformDatasource {
     List<String> allowedApps,
     List<String> disallowedApps,
     String splitMode,
+    String serverName,
   });
   Future<void> stopVpn();
   Future<String> getStatus();
@@ -19,7 +20,7 @@ abstract class SingBoxPlatformDatasource {
   Stream<({int upload, int download})> get trafficStream;
 
   /// Hot-reloads the VPN configuration without tearing down the TUN interface.
-  Future<void> reloadVpn({required String config});
+  Future<void> reloadVpn({required String config, String serverName});
 
   /// Returns the tail of the sing-box core log (Android: box.log).
   Future<String> getCoreLog();
@@ -71,6 +72,7 @@ class SingBoxPlatformDatasourceImpl implements SingBoxPlatformDatasource {
     List<String> allowedApps = const [],
     List<String> disallowedApps = const [],
     String splitMode = 'none',
+    String serverName = '',
   }) async {
     _log('>>> startVpn | splitMode=$splitMode'
         ' | allowed=${allowedApps.length}'
@@ -84,6 +86,7 @@ class SingBoxPlatformDatasourceImpl implements SingBoxPlatformDatasource {
         'allowedApps': allowedApps,
         'disallowedApps': disallowedApps,
         'splitMode': splitMode,
+        'serverName': serverName,
       });
       _log('startVpn MethodChannel call returned OK');
     } on PlatformException catch (e) {
@@ -145,10 +148,13 @@ class SingBoxPlatformDatasourceImpl implements SingBoxPlatformDatasource {
   // ── reloadVpn ────────────────────────────────────────────────────────
 
   @override
-  Future<void> reloadVpn({required String config}) async {
+  Future<void> reloadVpn({required String config, String serverName = ''}) async {
     _log('>>> reloadVpn | configLen=${config.length}');
     try {
-      await _methodChannel.invokeMethod('reloadVpn', {'config': config});
+      await _methodChannel.invokeMethod('reloadVpn', {
+        'config': config,
+        'serverName': serverName,
+      });
       _log('reloadVpn MethodChannel call returned OK');
     } on PlatformException catch (e) {
       _logError('reloadVpn PlatformException: ${e.code} ${e.message}');

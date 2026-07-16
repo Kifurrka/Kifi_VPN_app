@@ -24,6 +24,7 @@ class SingBoxPlatformDatasourceDesktop implements SingBoxPlatformDatasource {
     List<String> allowedApps = const [],
     List<String> disallowedApps = const [],
     String splitMode = 'none',
+    String serverName = '',
   }) async {
     _log('startVpn splitMode=$splitMode allowed=${allowedApps.length} '
         'disallowed=${disallowedApps.length}');
@@ -107,7 +108,7 @@ class SingBoxPlatformDatasourceDesktop implements SingBoxPlatformDatasource {
       _coreService.pollUrlTestDelays(outboundTags);
 
   @override
-  Future<void> reloadVpn({required String config}) async {
+  Future<void> reloadVpn({required String config, String serverName = ''}) async {
     _log('reloadVpn');
     try {
       await _coreService.reloadVpn(config);

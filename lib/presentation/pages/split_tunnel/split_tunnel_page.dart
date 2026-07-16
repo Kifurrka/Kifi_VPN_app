@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/data/datasources/installed_apps_datasource.dart';
@@ -70,6 +72,10 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => context.go(RouteConstants.settings),
+          ),
           title: Text(
             strings.splitTitle,
             style: AppTypography.display('', color: colors.textPrimary, size: 22),

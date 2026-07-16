@@ -211,6 +211,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 val allowedApps  = call.argument<List<String>>("allowedApps")
                 val disallowedApps = call.argument<List<String>>("disallowedApps")
                 val splitMode    = call.argument<String>("splitMode") ?: "none"
+                val serverName   = call.argument<String>("serverName") ?: ""
 
                 Log.i(TAG, "  startVpn args:")
                 Log.i(TAG, "    config length    : ${config?.length ?: "NULL"}")
@@ -224,7 +225,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                     return
                 }
                 VkTurnWgConfigLog.logFromSingBoxConfig(config, "startVpn")
-                startVpn(config, allowedApps, disallowedApps, splitMode, result)
+                startVpn(config, allowedApps, disallowedApps, splitMode, serverName, result)
             }
 
             "stopVpn" -> {
@@ -254,9 +255,11 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                 }
                 val deferred = CompletableDeferred<kotlin.Result<Unit>>()
                 SingBoxVpnService.pendingReloadResult = deferred
+                val serverName = call.argument<String>("serverName") ?: ""
                 val intent = Intent(ctx, SingBoxVpnService::class.java).apply {
                     action = SingBoxVpnService.ACTION_RELOAD
                     putExtra(SingBoxVpnService.EXTRA_CONFIG, config)
+                    putExtra(SingBoxVpnService.EXTRA_SERVER_NAME, serverName)
                 }
                 ctx.startService(intent)
                 pluginScope.launch {
@@ -465,6 +468,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         allowedApps: List<String>?,
         disallowedApps: List<String>?,
         splitMode: String,
+        serverName: String,
         result: Result,
     ) {
         val ctx = activity
@@ -485,12 +489,13 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             pendingAllowedApps  = allowedApps
             pendingDisallowedApps = disallowedApps
             pendingSplitMode    = splitMode
+            pendingServerName   = serverName
             ctx.startActivityForResult(vpnIntent, VPN_PERMISSION_REQUEST_CODE)
             return
         }
 
         Log.i(TAG, "VPN permission already granted — launching service directly")
-        launchVpnService(ctx, config, allowedApps, disallowedApps, splitMode)
+        launchVpnService(ctx, config, allowedApps, disallowedApps, splitMode, serverName)
         result.success(null)
     }
 
@@ -500,6 +505,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         allowedApps: List<String>?,
         disallowedApps: List<String>?,
         splitMode: String,
+        serverName: String,
     ) {
         Log.i(TAG, "launchVpnService | splitMode=$splitMode | allowed=${allowedApps?.size ?: 0} | disallowed=${disallowedApps?.size ?: 0}")
         val intent = Intent(ctx, SingBoxVpnService::class.java).apply {
@@ -508,6 +514,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             allowedApps?.let    { putExtra(SingBoxVpnService.EXTRA_ALLOWED_APPS, it.toTypedArray()) }
             disallowedApps?.let { putExtra(SingBoxVpnService.EXTRA_DISALLOWED_APPS, it.toTypedArray()) }
             putExtra(SingBoxVpnService.EXTRA_SPLIT_MODE, splitMode)
+            putExtra(SingBoxVpnService.EXTRA_SERVER_NAME, serverName)
         }
         Log.d(TAG, "Starting foreground service...")
         ctx.startForegroundService(intent)
@@ -538,6 +545,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private var pendingAllowedApps:   List<String>? = null
     private var pendingDisallowedApps: List<String>? = null
     private var pendingSplitMode:     String = "none"
+    private var pendingServerName:    String = ""
 
     private val activityResultListener =
         object : io.flutter.plugin.common.PluginRegistry.ActivityResultListener {
@@ -556,7 +564,7 @@ class SingBoxPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                     val ctx    = activity ?: run { res.error("NO_ACTIVITY", "Activity gone", null); return true }
                     val cfg    = pendingConfig ?: run { res.error("NO_CONFIG", "Pending config lost", null); return true }
                     Log.i(TAG, "VPN permission GRANTED — launching service")
-                    launchVpnService(ctx, cfg, pendingAllowedApps, pendingDisallowedApps, pendingSplitMode)
+                    launchVpnService(ctx, cfg, pendingAllowedApps, pendingDisallowedApps, pendingSplitMode, pendingServerName)
                     res.success(null)
                 } else {
                     Log.w(TAG, "VPN permission DENIED by user")

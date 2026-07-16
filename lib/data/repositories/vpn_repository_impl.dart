@@ -90,6 +90,7 @@ class VpnRepositoryImpl implements VpnRepository {
         disallowedApps:
             splitTunnelConfig.mode == SplitTunnelMode.excludeApps ? enabledPackages : [],
         splitMode: splitMode,
+        serverName: server.name,
       );
       _log('connect: datasource.startVpn returned OK');
     } catch (e, st) {
@@ -168,7 +169,7 @@ class VpnRepositoryImpl implements VpnRepository {
     );
     _log('Built reload config (${config.length} chars)');
     try {
-      await _datasource.reloadVpn(config: config);
+      await _datasource.reloadVpn(config: config, serverName: server.name);
       _log('reloadVpn datasource returned OK');
     } catch (e, st) {
       _logError('reloadVpn ERROR: $e\n$st');
