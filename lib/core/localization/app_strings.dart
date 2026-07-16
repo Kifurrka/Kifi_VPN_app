@@ -302,7 +302,7 @@ class AppStringsEn extends AppStrings {
   String get appTagline => 'vless / reality';
 
   @override
-  String get navHome => 'HOME';
+  String get navHome => 'VPN';
   @override
   String get navNodes => 'NODES';
   @override
@@ -952,7 +952,7 @@ class AppStringsRu extends AppStrings {
   String get appTagline => 'vless / reality';
 
   @override
-  String get navHome => 'ГЛАВНАЯ';
+  String get navHome => 'VPN';
   @override
   String get navNodes => 'СЕРВЕРЫ';
   @override

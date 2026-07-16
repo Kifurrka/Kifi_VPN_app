@@ -9,7 +9,6 @@ import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/core/utils/vpn_connection_waits.dart';
-import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
 import 'package:vless_vpn_app/models/tunnel_config.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
@@ -358,6 +357,14 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
       );
   }
 
+  Future<void> _handleTileTap() async {
+    if (_loading) {
+      await _cancelConnect();
+      return;
+    }
+    await _toggleConnection();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -368,7 +375,8 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
     final vpnState = context.watch<VpnConnectionBloc>().state;
     final vkLive = _isVkVpnActive(vpnState);
     final vkActive = vkLive || _loading;
-    final showLogs = _statusTitle.isNotEmpty || _loading || vkLive;
+    final showStatus = _statusTitle.isNotEmpty || _loading || vkLive;
+    final selectedColor = AppColors.accent;
 
     return BlocListener<VpnConnectionBloc, VpnConnectionState>(
       listenWhen: (previous, current) =>
@@ -381,33 +389,70 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
         }
         _syncIdlePanelIfNeeded(state);
       },
-      child: Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: colors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const _VkLogo(size: 20),
-              const SizedBox(width: 10),
-              Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: storage.hasProfile && !_disconnecting
+                ? () => unawaited(_handleTileTap())
+                : null,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: vkActive
+                    ? selectedColor.withValues(alpha: 0.12)
+                    : colors.card,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(
+                  color: vkActive ? selectedColor : colors.border,
+                  width: vkActive ? 1.5 : 1,
+                ),
+                boxShadow: vkActive
+                    ? [
+                        BoxShadow(
+                          color: selectedColor.withValues(alpha: 0.12),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      profileName,
-                      style: AppTypography.heading(
-                        '',
-                        color: colors.textPrimary,
-                        size: 14,
-                      ),
+                    Row(
+                      children: [
+                        const _VkLogo(size: 14),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            profileName,
+                            style: AppTypography.heading(
+                              '',
+                              color: colors.textPrimary,
+                              size: 15,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (_loading)
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.accent,
+                            ),
+                          ),
+                      ],
                     ),
+                    const SizedBox(height: 8),
                     Text(
                       storage.hasProfile
                           ? 'Маскировка под звонки VK'
@@ -415,48 +460,39 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
                       style: AppTypography.mono(
                         '',
                         color: colors.textSecondary,
-                        size: 10,
+                        size: 11,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
+                    if (showStatus) ...[
+                      const SizedBox(height: 6),
+                      _StatusLine(
+                        title: _statusTitle,
+                        detail: _statusDetail,
+                        loading: _loading,
+                        captchaRedirectUri: _captchaRedirectUri,
+                      ),
+                    ],
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-          if (showLogs) ...[
-            const SizedBox(height: 10),
-            _StatusLogBox(
-              title: _statusTitle,
-              detail: _statusDetail,
-              loading: _loading,
-              captchaRedirectUri: _captchaRedirectUri,
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (_loading)
-            OutlinedButton(
-              onPressed: _cancelConnect,
-              child: const Text('Отменить'),
-            )
-          else
-            FilledButton(
-              onPressed: !storage.hasProfile ? null : _toggleConnection,
-              child: Text(vkActive ? 'Отключить' : 'Подключить'),
-            ),
-        ],
+        ),
       ),
-    ),
     );
   }
 }
 
-class _StatusLogBox extends StatelessWidget {
+/// One-line status inside the VK TURN server tile.
+class _StatusLine extends StatelessWidget {
   final String title;
   final String detail;
   final bool loading;
   final String captchaRedirectUri;
 
-  const _StatusLogBox({
+  const _StatusLine({
     required this.title,
     required this.detail,
     required this.loading,
@@ -471,85 +507,82 @@ class _StatusLogBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final accent = _isCaptcha
-        ? const Color(0xFF0077FF)
+    const vkBlue = Color(0xFF0077FF);
+    final statusColor = _isCaptcha
+        ? vkBlue
         : _isError
             ? AppColors.disconnected
-            : colors.border;
+            : colors.textSecondary;
+    final text = [
+      if (title.isNotEmpty) title,
+      if (detail.isNotEmpty) detail,
+    ].join(' · ');
+    final showCaptchaButton = _isCaptcha &&
+        captchaRedirectUri.isNotEmpty &&
+        VkTurnProxyService.instance.captchaPresentationEnabled;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: _isCaptcha
-            ? const Color(0xFF0077FF).withValues(alpha: 0.12)
-            : colors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: accent),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            _isCaptcha
-                ? Icons.security_rounded
-                : _isError
-                    ? Icons.error_outline_rounded
-                    : loading
-                        ? Icons.hourglass_top_rounded
-                        : Icons.info_outline_rounded,
-            size: 16,
-            color: _isCaptcha
-                ? const Color(0xFF0077FF)
-                : _isError
-                    ? AppColors.disconnected
-                    : colors.textSecondary,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title.isNotEmpty)
-                  Text(
-                    title,
-                    style: AppTypography.mono(
-                      '',
-                      color: colors.textPrimary,
-                      size: 11,
-                    ),
-                  ),
-                if (detail.isNotEmpty) ...[
-                  if (title.isNotEmpty) const SizedBox(height: 4),
-                  Text(
-                    detail,
-                    style: AppTypography.mono(
-                      '',
-                      color: colors.textSecondary,
-                      size: 10,
-                    ),
-                  ),
-                ],
-                if (_isCaptcha && captchaRedirectUri.isNotEmpty &&
-                    VkTurnProxyService.instance.captchaPresentationEnabled) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => VkCaptchaWebViewSheet.show(
-                        context,
-                        redirectUri: captchaRedirectUri,
-                      ),
-                      icon: const Icon(Icons.open_in_browser, size: 16),
-                      label: const Text('Открыть капчу'),
-                    ),
-                  ),
-                ],
-              ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              _isCaptcha
+                  ? Icons.security_rounded
+                  : _isError
+                      ? Icons.error_outline_rounded
+                      : loading
+                          ? Icons.hourglass_top_rounded
+                          : Icons.info_outline_rounded,
+              size: 12,
+              color: statusColor,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                text,
+                style: AppTypography.mono(
+                  '',
+                  color: statusColor,
+                  size: 10,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (loading) ...[
+              const SizedBox(width: 6),
+              Text(
+                'тап — отмена',
+                style: AppTypography.mono(
+                  '',
+                  color: colors.textSecondary.withValues(alpha: 0.7),
+                  size: 9,
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (showCaptchaButton)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              ),
+              onPressed: () => VkCaptchaWebViewSheet.show(
+                context,
+                redirectUri: captchaRedirectUri,
+              ),
+              icon: const Icon(Icons.open_in_browser, size: 14),
+              label: const Text('Открыть капчу'),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

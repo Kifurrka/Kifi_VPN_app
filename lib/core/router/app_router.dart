@@ -5,10 +5,9 @@ import 'package:vless_vpn_app/core/di/injection.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
-import 'package:vless_vpn_app/presentation/pages/home/home_page.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/presentation/pages/servers/server_config_inspector_page.dart';
-import 'package:vless_vpn_app/presentation/pages/servers/servers_page.dart';
+import 'package:vless_vpn_app/presentation/pages/vpn/vpn_page.dart';
 import 'package:vless_vpn_app/presentation/pages/logs/logs_page.dart';
 import 'package:vless_vpn_app/presentation/pages/settings/dev_settings_page.dart';
 import 'package:vless_vpn_app/presentation/pages/settings/vk_turn_calibration_page.dart';
@@ -29,6 +28,11 @@ import 'package:vless_vpn_app/presentation/widgets/vpn_notification_listener.dar
 final GoRouter appRouter = GoRouter(
   initialLocation: RouteConstants.home,
   routes: [
+    // Nodes merged into the VPN (home) screen; keep old links working.
+    GoRoute(
+      path: RouteConstants.servers,
+      redirect: (context, state) => RouteConstants.home,
+    ),
     GoRoute(
       path: RouteConstants.logs,
       builder: (context, state) => const LogsPage(),
@@ -95,16 +99,7 @@ final GoRouter appRouter = GoRouter(
             GoRoute(
               path: RouteConstants.home,
               builder: (context, state) =>
-                  const KeepAliveTab(child: HomePage()),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: RouteConstants.servers,
-              builder: (context, state) =>
-                  const KeepAliveTab(child: ServersPage()),
+                  const KeepAliveTab(child: VpnPage()),
             ),
           ],
         ),

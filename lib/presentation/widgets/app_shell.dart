@@ -10,9 +10,8 @@ class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
 
   int _indexFromLocation(String location) {
-    if (location.startsWith(RouteConstants.servers)) return 1;
-    if (location.startsWith(RouteConstants.splitTunnel)) return 2;
-    if (location.startsWith(RouteConstants.settings)) return 3;
+    if (location.startsWith(RouteConstants.splitTunnel)) return 1;
+    if (location.startsWith(RouteConstants.settings)) return 2;
     return 0;
   }
 
@@ -57,11 +56,6 @@ class AppShell extends StatelessWidget {
                 icon: const Icon(Icons.power_settings_new_rounded),
                 selectedIcon: const Icon(Icons.power_settings_new_rounded),
                 label: strings.navHome,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.dns_rounded),
-                selectedIcon: const Icon(Icons.dns_rounded),
-                label: strings.navNodes,
               ),
               NavigationDestination(
                 icon: const Icon(Icons.call_split_rounded),
