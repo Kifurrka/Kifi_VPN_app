@@ -36,7 +36,11 @@ const (
 	cacheSafetyMargin  = 60 * time.Second
 	maxCacheErrors     = 3
 	errorWindow        = 10 * time.Second
-	streamsPerCache    = 4 // Number of streams sharing one credentials cache
+	// Streams sharing one credentials cache. This is the captcha/relay dial:
+	// prefetch does ceil(streamCount/streamsPerCache) VK credential fetches, and
+	// each fetch is a potential captcha AND one distinct TURN relay. At 22 streams,
+	// 11 => 2 fetches (<=2 captchas, 2 relays) instead of 6 fetches at value 4.
+	streamsPerCache    = 11
 )
 
 // getCacheID returns the shared cache ID for a given stream ID
