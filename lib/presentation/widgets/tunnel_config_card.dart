@@ -385,9 +385,7 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
     final showStatus = _statusTitle.isNotEmpty || _loading || vkLive;
     final selectedColor = AppColors.accent;
     // Fluid Ambient glass, mirrors ServerTile.
-    final glassColor = context.isDarkTheme
-        ? Colors.white.withValues(alpha: 0.05)
-        : Colors.white.withValues(alpha: 0.55);
+    final glassColor = context.colors.card.withValues(alpha: 0.8);
 
     return BlocListener<VpnConnectionBloc, VpnConnectionState>(
       listenWhen: (previous, current) =>

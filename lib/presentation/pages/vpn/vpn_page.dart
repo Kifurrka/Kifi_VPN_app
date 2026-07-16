@@ -378,7 +378,7 @@ class _VpnHeader extends StatelessWidget {
           child: IconButton(
             tooltip: strings.configTitle,
             onPressed: () => context.go(RouteConstants.settings),
-            iconSize: 28,
+            iconSize: 32,
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             icon: Icon(
               Icons.tune_rounded,

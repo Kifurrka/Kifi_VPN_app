@@ -96,9 +96,10 @@ class ServerTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.lg),
             child: Ink(
               decoration: BoxDecoration(
+                // Slightly translucent so the ambient sky glows through.
                 color: isSelected
                     ? selectedColor.withValues(alpha: 0.14)
-                    : colors.card,
+                    : colors.card.withValues(alpha: 0.8),
                 borderRadius: BorderRadius.circular(AppRadius.lg),
                 border: isSelected
                     ? Border.all(
