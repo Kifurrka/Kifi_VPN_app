@@ -17,9 +17,13 @@ import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
 import 'package:vless_vpn_app/services/vk_turn_connect_flow.dart';
 import 'package:vless_vpn_app/services/vk_turn_proxy_service.dart';
 
-/// VK TURN (WireGuard) connect panel on the Nodes screen.
+/// VK TURN (WireGuard) connect tile in the server list.
 class TunnelConfigCard extends StatefulWidget {
-  const TunnelConfigCard({super.key});
+  /// Fires on tap before toggling; `willConnect` is false for
+  /// disconnect/cancel taps. Used for ambient tap effects.
+  final void Function(bool willConnect)? onToggleTap;
+
+  const TunnelConfigCard({super.key, this.onToggleTap});
 
   @override
   State<TunnelConfigCard> createState() => _TunnelConfigCardState();
@@ -359,9 +363,12 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
 
   Future<void> _handleTileTap() async {
     if (_loading) {
+      widget.onToggleTap?.call(false);
       await _cancelConnect();
       return;
     }
+    final willConnect = !_isVkVpnActive(context.read<VpnConnectionBloc>().state);
+    widget.onToggleTap?.call(willConnect);
     await _toggleConnection();
   }
 

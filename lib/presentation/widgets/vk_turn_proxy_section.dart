@@ -10,10 +10,14 @@ class VkTurnProxySection extends StatelessWidget {
   final bool sectionVisible;
   final bool unlocked;
 
+  /// Passed through to [TunnelConfigCard] for ambient tap effects.
+  final void Function(bool willConnect)? onToggleTap;
+
   const VkTurnProxySection({
     super.key,
     required this.sectionVisible,
     required this.unlocked,
+    this.onToggleTap,
   });
 
   @override
@@ -62,7 +66,7 @@ class VkTurnProxySection extends StatelessWidget {
         }
         return true;
       },
-      child: const TunnelConfigCard(),
+      child: TunnelConfigCard(onToggleTap: onToggleTap),
     );
   }
 }

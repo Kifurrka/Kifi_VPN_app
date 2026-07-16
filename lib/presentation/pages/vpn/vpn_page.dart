@@ -20,10 +20,10 @@ import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
 import 'package:vless_vpn_app/presentation/pages/servers/servers_page_helpers.dart';
 import 'package:vless_vpn_app/presentation/widgets/add_server_sheet.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
+import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_traffic_panel.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
 import 'package:vless_vpn_app/presentation/widgets/server_tile.dart';
-import 'package:vless_vpn_app/presentation/widgets/tech_grid_background.dart';
-import 'package:vless_vpn_app/presentation/widgets/traffic_display.dart';
 import 'package:vless_vpn_app/presentation/widgets/vk_turn_proxy_section.dart';
 import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
 import 'package:vless_vpn_app/services/vk_turn_proxy_service.dart';
@@ -101,6 +101,11 @@ class VpnPage extends StatefulWidget {
 
 class _VpnPageState extends State<VpnPage>
     with AutomaticKeepAliveClientMixin {
+  final AmbientRippleController _rippleController = AmbientRippleController();
+
+  /// Last pointer-down position on a tile; the light wave starts here.
+  Offset? _pendingTapPosition;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -111,6 +116,25 @@ class _VpnPageState extends State<VpnPage>
     if (state is! ServerListLoaded) {
       unawaited(context.read<ServerListCubit>().loadServers());
     }
+  }
+
+  @override
+  void dispose() {
+    _rippleController.dispose();
+    super.dispose();
+  }
+
+  /// Soft light wave from the tap point across the whole screen.
+  void _fireRipple({required bool willConnect}) {
+    final size = MediaQuery.of(context).size;
+    final origin =
+        _pendingTapPosition ?? Offset(size.width / 2, size.height / 2);
+    _rippleController.ripple(
+      origin,
+      color: willConnect
+          ? const Color(0xFF14B8A6) // living teal
+          : const Color(0xFF3B82F6), // back to calm blue
+    );
   }
 
   Future<void> _handleAdd() => runSmartAddFlow(context);
@@ -199,6 +223,8 @@ class _VpnPageState extends State<VpnPage>
         (vpnState.isConnected || vpnState.vpnStatus.isConnecting) &&
             vpnState.currentServer?.id == server.id;
 
+    _fireRipple(willConnect: !isActiveSession);
+
     await cubit.cancelPing();
 
     if (isActiveSession) {
@@ -243,9 +269,23 @@ class _VpnPageState extends State<VpnPage>
     final colors = context.colors;
     final strings = context.strings;
 
-    return TechGridBackground(
-      showGlow: false,
-      child: BlocListener<VpnConnectionBloc, VpnConnectionState>(
+    return BlocSelector<VpnConnectionBloc, VpnConnectionState,
+        VpnConnectionStatus>(
+      selector: (state) => state.vpnStatus.status,
+      builder: (context, vpnStatus) => AmbientBackground(
+        status: vpnStatus,
+        rippleController: _rippleController,
+        child: _buildBody(context, colors, strings),
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    AppThemeColors colors,
+    AppStrings strings,
+  ) {
+    return BlocListener<VpnConnectionBloc, VpnConnectionState>(
         listenWhen: (previous, current) =>
             current.vpnStatus.status == VpnConnectionStatus.error &&
             current.errorMessage != null,
@@ -279,11 +319,14 @@ class _VpnPageState extends State<VpnPage>
                 onDeleteServer: _deleteServer,
                 onDeleteGroup: _deleteGroup,
                 onServerTap: _handleServerTap,
+                onTilePointerDown: (position) =>
+                    _pendingTapPosition = position,
+                onVkToggleTap: (willConnect) =>
+                    _fireRipple(willConnect: willConnect),
               )),
             ],
           ),
         ),
-      ),
     );
   }
 }
@@ -425,7 +468,7 @@ class _VpnTrafficSection extends StatelessWidget {
                   final warmupHint = ready < target
                       ? 'Потоки: $ready/$target · полная скорость через ~${((target - ready) * 0.2 + 25).ceil()} с'
                       : null;
-                  return TrafficDisplay(
+                  return AmbientTrafficPanel(
                     showLiveTraffic: trafficData.isConnected,
                     uploadBytesPerSec: trafficData.uploadBytesPerSec,
                     downloadBytesPerSec: trafficData.downloadBytesPerSec,
@@ -444,7 +487,7 @@ class _VpnTrafficSection extends StatelessWidget {
                 },
               );
             }
-            return TrafficDisplay(
+            return AmbientTrafficPanel(
               showLiveTraffic: trafficData.isConnected,
               uploadBytesPerSec: trafficData.uploadBytesPerSec,
               downloadBytesPerSec: trafficData.downloadBytesPerSec,
@@ -483,13 +526,9 @@ class _VpnActionsBar extends StatelessWidget {
     final colors = context.colors;
     final strings = context.strings;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      decoration: BoxDecoration(
-        color: colors.card.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: colors.border),
-      ),
+    // Fluid Ambient: controls float on the light field — no card, no border.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: BlocBuilder<ServerListCubit, ServerListState>(
         buildWhen: serversAppBarBuildWhen,
         builder: (context, state) {
@@ -605,6 +644,8 @@ class _VpnServerList extends StatelessWidget {
   final void Function(Server server) onDeleteServer;
   final Future<void> Function(ServerGroup group) onDeleteGroup;
   final Future<void> Function(Server server) onServerTap;
+  final void Function(Offset globalPosition) onTilePointerDown;
+  final void Function(bool willConnect) onVkToggleTap;
 
   const _VpnServerList({
     required this.onAdd,
@@ -613,6 +654,8 @@ class _VpnServerList extends StatelessWidget {
     required this.onDeleteServer,
     required this.onDeleteGroup,
     required this.onServerTap,
+    required this.onTilePointerDown,
+    required this.onVkToggleTap,
   });
 
   @override
@@ -680,9 +723,14 @@ class _VpnServerList extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
             children: [
               actionsBar,
-              VkTurnProxySection(
-                sectionVisible: vkSectionVisible,
-                unlocked: state.vkTurnProxyUnlocked,
+              Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (event) => onTilePointerDown(event.position),
+                child: VkTurnProxySection(
+                  sectionVisible: vkSectionVisible,
+                  unlocked: state.vkTurnProxyUnlocked,
+                  onToggleTap: onVkToggleTap,
+                ),
               ),
               _EmptyState(onAdd: onAdd, strings: strings),
             ],
@@ -707,9 +755,14 @@ class _VpnServerList extends StatelessWidget {
           itemBuilder: (context, index) {
             if (index == 0) return actionsBar;
             if (vkSectionVisible && index == 1) {
-              return VkTurnProxySection(
-                sectionVisible: true,
-                unlocked: state.vkTurnProxyUnlocked,
+              return Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (event) => onTilePointerDown(event.position),
+                child: VkTurnProxySection(
+                  sectionVisible: true,
+                  unlocked: state.vkTurnProxyUnlocked,
+                  onToggleTap: onVkToggleTap,
+                ),
               );
             }
             final groupIndex = index - headerCount;
@@ -768,20 +821,25 @@ class _VpnServerList extends StatelessWidget {
                     ...group.servers.map((server) {
                       final isSelected = server.id == state.selectedServerId;
 
-                      return ServerTile(
-                        server: server,
-                        isSelected: isSelected,
-                        pingTarget: state.pingTarget,
-                        pingThresholds: state.pingThresholds,
-                        holdEnabled: state.configEditingEnabled,
-                        onHoldTriggered: state.configEditingEnabled
-                            ? () => context.push(
-                                  RouteConstants.serverInspector,
-                                  extra: server,
-                                )
-                            : null,
-                        onTap: () => unawaited(onServerTap(server)),
-                        onDelete: () => onDeleteServer(server),
+                      return Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (event) =>
+                            onTilePointerDown(event.position),
+                        child: ServerTile(
+                          server: server,
+                          isSelected: isSelected,
+                          pingTarget: state.pingTarget,
+                          pingThresholds: state.pingThresholds,
+                          holdEnabled: state.configEditingEnabled,
+                          onHoldTriggered: state.configEditingEnabled
+                              ? () => context.push(
+                                    RouteConstants.serverInspector,
+                                    extra: server,
+                                  )
+                              : null,
+                          onTap: () => unawaited(onServerTap(server)),
+                          onDelete: () => onDeleteServer(server),
+                        ),
                       );
                     }),
                 ],

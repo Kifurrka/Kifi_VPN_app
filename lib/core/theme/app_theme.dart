@@ -101,6 +101,21 @@ class AppTypography {
     );
   }
 
+  /// Fluid Ambient numerals — large, light, airy (Google Sans flavour).
+  static TextStyle fluid(
+    String text, {
+    Color? color,
+    double size = 40,
+    FontWeight weight = FontWeight.w300,
+  }) {
+    return GoogleFonts.outfit(
+      fontSize: size,
+      fontWeight: weight,
+      letterSpacing: -0.5,
+      color: color,
+    );
+  }
+
   static TextStyle mono(String text, {Color? color, double size = 13}) {
     return GoogleFonts.jetBrainsMono(
       fontSize: size,
