@@ -59,9 +59,8 @@ class ServerTile extends StatelessWidget {
     final colors = context.colors;
     final selectedColor = AppColors.accent;
     // Desaturated grey glass base — calmer than the indigo card colour.
-    final glassBase = context.isDarkTheme
-        ? const Color(0xFF262933)
-        : const Color(0xFFF0F0F4);
+    final glassBase =
+        context.isDarkTheme ? Colors.white : const Color(0xFFF6F6FA);
 
     return Dismissible(
       key: Key(server.id),
@@ -112,7 +111,8 @@ class ServerTile extends StatelessWidget {
                     // Matte fill over the backdrop blur — frosted glass.
                     color: isSelected
                         ? selectedColor.withValues(alpha: 0.14)
-                        : glassBase.withValues(alpha: 0.55),
+                        : glassBase.withValues(
+                            alpha: context.isDarkTheme ? 0.12 : 0.6),
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                     border: isSelected
                         ? Border.all(
