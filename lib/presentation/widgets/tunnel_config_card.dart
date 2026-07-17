@@ -149,6 +149,10 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
 
   void _onStatus(VkTurnProxyStatus status) {
     if (!mounted) return;
+    // While a disconnect is in flight, ignore late captcha_required/connecting
+    // events from still-retrying streams so the card doesn't snap back to
+    // "connecting" after the user cancelled.
+    if (_disconnecting) return;
     final vpnBloc = context.read<VpnConnectionBloc>();
     final vpnState = vpnBloc.state;
     final vkConnected = _isVkVpnActive(vpnState);
@@ -716,6 +720,7 @@ class _StatusLine extends StatelessWidget {
               onPressed: () => VkCaptchaWebViewSheet.show(
                 context,
                 redirectUri: captchaRedirectUri,
+                startRevealed: true,
               ),
               icon: const Icon(Icons.open_in_browser, size: 14),
               label: const Text('Открыть капчу'),

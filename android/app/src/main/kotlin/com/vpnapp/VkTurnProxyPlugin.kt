@@ -49,6 +49,7 @@ class VkTurnProxyPlugin :
                 mainHandler.post {
                     statusPostPending.set(false)
                     emitStatus()
+                    maybeHeadlessCaptcha()
                 }
             }
         }
@@ -193,6 +194,32 @@ class VkTurnProxyPlugin :
         }
     }
 
+    /**
+     * Drive the headless captcha solver from the native status. Runs on every
+     * status change regardless of whether Flutter has an event sink or the app
+     * is foregrounded, so captchas are auto-solved even in the background.
+     */
+    private fun maybeHeadlessCaptcha() {
+        val ctx = appContext ?: return
+        val json = try {
+            VkTurnProxyNative.nativeGetStatusJson()
+        } catch (e: Exception) {
+            return
+        }
+        val obj = try {
+            org.json.JSONObject(json)
+        } catch (e: Exception) {
+            return
+        }
+        val state = obj.optString("state")
+        val uri = obj.optString("redirect_uri")
+        if (state == "captcha_required" && uri.isNotEmpty()) {
+            VkCaptchaHeadlessSolver.solve(ctx, uri)
+        } else if (state != "captcha_required") {
+            VkCaptchaHeadlessSolver.cancel()
+        }
+    }
+
     private fun emitNetworkRestartEvent() {
         val sink = events ?: return
         sink.success("""{"event":"network_restart"}""")
@@ -270,6 +297,9 @@ class VkTurnProxyPlugin :
     }
 
     private fun performNativeStop() {
+        // Tear down any in-flight headless captcha solve so it can't keep
+        // submitting tokens (and re-triggering captcha_required) after stop.
+        VkCaptchaHeadlessSolver.cancel()
         VkTurnProxyNative.nativeStop()
         Thread.sleep(STOP_SETTLE_MS)
     }
@@ -354,6 +384,7 @@ class VkTurnProxyPlugin :
         }
 
         private fun performNativeStopStatic() {
+            VkCaptchaHeadlessSolver.cancel()
             VkTurnProxyNative.nativeStop()
             Thread.sleep(STOP_SETTLE_MS)
         }

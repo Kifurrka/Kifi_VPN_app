@@ -26,6 +26,12 @@ class _VkTurnProxyCaptchaListenerState extends State<VkTurnProxyCaptchaListener>
   bool _notifiedForCurrentCaptcha = false;
   AppLifecycleState _lifecycle = AppLifecycleState.resumed;
 
+  /// The native headless solver handles captchas silently (foreground and
+  /// background). We only fall back to the visible sheet / notification if the
+  /// captcha is still unsolved after this grace window.
+  Timer? _graceTimer;
+  static const _graceDelay = Duration(seconds: 10);
+
   @override
   void initState() {
     super.initState();
@@ -41,8 +47,15 @@ class _VkTurnProxyCaptchaListenerState extends State<VkTurnProxyCaptchaListener>
     _lifecycle = state;
     if (state == AppLifecycleState.resumed) {
       unawaited(VkCaptchaNotificationService.dismiss());
-      _maybeOpenCaptchaSheet();
+      // If a captcha is still pending, let the native solver keep working and
+      // only fall back to the sheet after the grace window.
+      if (_redirectUri.isNotEmpty) _armGraceFallback();
     }
+  }
+
+  void _cancelGrace() {
+    _graceTimer?.cancel();
+    _graceTimer = null;
   }
 
   void _onStatus(VkTurnProxyStatus status) {
@@ -50,6 +63,7 @@ class _VkTurnProxyCaptchaListenerState extends State<VkTurnProxyCaptchaListener>
       if (!status.captchaRequired) {
         _notifiedForCurrentCaptcha = false;
         _redirectUri = '';
+        _cancelGrace();
         unawaited(VkCaptchaNotificationService.dismiss());
       }
       return;
@@ -58,6 +72,7 @@ class _VkTurnProxyCaptchaListenerState extends State<VkTurnProxyCaptchaListener>
     if (!status.captchaRequired) {
       _notifiedForCurrentCaptcha = false;
       _redirectUri = '';
+      _cancelGrace();
       unawaited(VkCaptchaNotificationService.dismiss());
       return;
     }
@@ -68,26 +83,40 @@ class _VkTurnProxyCaptchaListenerState extends State<VkTurnProxyCaptchaListener>
     if (uri.isEmpty) return;
     _redirectUri = uri;
 
-    if (_lifecycle == AppLifecycleState.resumed) {
-      _maybeOpenCaptchaSheet();
-      return;
-    }
+    // Native headless solver gets first crack; arm the visible fallback only.
+    _armGraceFallback();
+  }
 
-    if (!_notifiedForCurrentCaptcha) {
-      _notifiedForCurrentCaptcha = true;
-      unawaited(VkCaptchaNotificationService.show());
-    }
+  /// Opens the sheet (foreground) or shows the notification (background) if the
+  /// captcha has not been cleared by the native solver within [_graceDelay].
+  void _armGraceFallback() {
+    if (_graceTimer != null || _captchaSheetOpen) return;
+    _graceTimer = Timer(_graceDelay, () {
+      _graceTimer = null;
+      if (!mounted || _redirectUri.isEmpty) return;
+      if (_lifecycle == AppLifecycleState.resumed) {
+        _maybeOpenCaptchaSheet();
+      } else if (!_notifiedForCurrentCaptcha) {
+        _notifiedForCurrentCaptcha = true;
+        unawaited(VkCaptchaNotificationService.show());
+      }
+    });
   }
 
   void _maybeOpenCaptchaSheet() {
     if (_captchaSheetOpen || !mounted || _redirectUri.isEmpty) return;
     _captchaSheetOpen = true;
+    // We only get here after the grace window, i.e. the headless solver already
+    // failed — so it's a hard/slider captcha. Skip the "Проверяем…" cover and
+    // show the WebView straight away.
     unawaited(
-      VkCaptchaWebViewSheet.show(context, redirectUri: _redirectUri).whenComplete(
-        () {
-          _captchaSheetOpen = false;
-        },
-      ),
+      VkCaptchaWebViewSheet.show(
+        context,
+        redirectUri: _redirectUri,
+        startRevealed: true,
+      ).whenComplete(() {
+        _captchaSheetOpen = false;
+      }),
     );
   }
 
@@ -95,6 +124,7 @@ class _VkTurnProxyCaptchaListenerState extends State<VkTurnProxyCaptchaListener>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _statusSub?.cancel();
+    _graceTimer?.cancel();
     super.dispose();
   }
 
