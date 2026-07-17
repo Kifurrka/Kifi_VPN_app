@@ -452,7 +452,6 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
                   ),
                   child: _collapsed
                       ? _CollapsedStrip(
-                          profileName: profileName,
                           vkLive: vkLive,
                           loading: _loading,
                           colors: colors,
@@ -466,6 +465,16 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
                             children: [
                               Row(
                                 children: [
+                                  InkWell(
+                                    onTap: () => _setCollapsed(true),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 22,
+                                      color: colors.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
                                   const _VkLogo(size: 14),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -489,19 +498,6 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
                                         color: AppColors.accent,
                                       ),
                                     ),
-                                  const SizedBox(width: 6),
-                                  InkWell(
-                                    onTap: () => _setCollapsed(true),
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(2),
-                                      child: Icon(
-                                        Icons.unfold_less_rounded,
-                                        size: 17,
-                                        color: colors.textSecondary,
-                                      ),
-                                    ),
-                                  ),
                                 ],
                               ),
                               const SizedBox(height: 8),
@@ -541,13 +537,11 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
 
 /// VK TURN tucked away into a thin strip; tap to expand.
 class _CollapsedStrip extends StatelessWidget {
-  final String profileName;
   final bool vkLive;
   final bool loading;
   final AppThemeColors colors;
 
   const _CollapsedStrip({
-    required this.profileName,
     required this.vkLive,
     required this.loading,
     required this.colors,
@@ -561,15 +555,20 @@ class _CollapsedStrip extends StatelessWidget {
             ? AppColors.connecting
             : colors.textSecondary.withValues(alpha: 0.4);
 
+    // Bare one-liner: expand chevron on the left, just "vk-turn".
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       child: Row(
         children: [
-          const _VkLogo(size: 9),
-          const SizedBox(width: 6),
+          Icon(
+            Icons.keyboard_arrow_right_rounded,
+            size: 20,
+            color: colors.textSecondary,
+          ),
+          const SizedBox(width: 4),
           Expanded(
             child: Text(
-              profileName,
+              'vk-turn',
               style: AppTypography.mono(
                 '',
                 color: colors.textSecondary,
@@ -588,7 +587,7 @@ class _CollapsedStrip extends StatelessWidget {
                 color: AppColors.accent,
               ),
             )
-          else
+          else if (vkLive)
             Container(
               width: 6,
               height: 6,
@@ -597,12 +596,6 @@ class _CollapsedStrip extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
-          const SizedBox(width: 8),
-          Icon(
-            Icons.unfold_more_rounded,
-            size: 15,
-            color: colors.textSecondary,
-          ),
         ],
       ),
     );
