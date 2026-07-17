@@ -415,133 +415,155 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        // Frosted glass: blur the ambient light behind the tile.
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: _collapsed
-                    ? () => _setCollapsed(false)
-                    : storage.hasProfile && !_disconnecting
-                        ? () => unawaited(_handleTileTap())
-                        : null,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-                child: Ink(
-                  decoration: BoxDecoration(
-                    color: vkActive
-                        ? selectedColor.withValues(alpha: 0.14)
-                        : glassColor,
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    border: vkActive
-                        ? Border.all(
-                            color: selectedColor.withValues(alpha: 0.4),
-                          )
-                        : null,
-                    boxShadow: vkActive
-                        ? [
-                            BoxShadow(
-                              color: selectedColor.withValues(alpha: 0.18),
-                              blurRadius: 24,
-                              spreadRadius: 1,
-                            ),
-                          ]
-                        : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Collapse arrow lives above the expanded card.
+            if (!_collapsed)
+              InkWell(
+                onTap: () => _setCollapsed(true),
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 12, 2),
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: colors.textSecondary,
                   ),
-                  child: _collapsed
-                      ? _CollapsedStrip(
-                          vkLive: vkLive,
-                          loading: _loading,
-                          colors: colors,
-                        )
-                      : Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Row(
-                                children: [
-                                  InkWell(
-                                    onTap: () => _setCollapsed(true),
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 22,
-                                      color: colors.textSecondary,
-                                    ),
+                ),
+              ),
+            // Stretches between the compact chip and the full-width card.
+            AnimatedSize(
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.centerLeft,
+              // Frosted glass: blur the ambient light behind the tile.
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: _collapsed
+                          ? () => _setCollapsed(false)
+                          : storage.hasProfile && !_disconnecting
+                              ? () => unawaited(_handleTileTap())
+                              : null,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          color: vkActive
+                              ? selectedColor.withValues(alpha: 0.14)
+                              : glassColor,
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          border: vkActive
+                              ? Border.all(
+                                  color: selectedColor.withValues(alpha: 0.4),
+                                )
+                              : null,
+                          boxShadow: vkActive
+                              ? [
+                                  BoxShadow(
+                                    color:
+                                        selectedColor.withValues(alpha: 0.18),
+                                    blurRadius: 24,
+                                    spreadRadius: 1,
                                   ),
-                                  const SizedBox(width: 4),
-                                  const _VkLogo(size: 14),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      profileName,
-                                      style: AppTypography.heading(
-                                        '',
-                                        color: colors.textPrimary,
-                                        size: 15,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (_loading)
-                                    const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: AppColors.accent,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                storage.hasProfile
-                                    ? 'Маскировка под звонки VK'
-                                    : 'Импорт: vk-turn:// через Add',
-                                style: AppTypography.mono(
-                                  '',
-                                  color: colors.textSecondary,
-                                  size: 11,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (showStatus) ...[
-                                const SizedBox(height: 6),
-                                _StatusLine(
-                                  title: _statusTitle,
-                                  detail: _statusDetail,
-                                  loading: _loading,
-                                  captchaRedirectUri: _captchaRedirectUri,
-                                ),
-                              ],
-                            ],
-                          ),
+                                ]
+                              : null,
                         ),
+                        child: _collapsed
+                            ? _CollapsedChip(
+                                vkLive: vkLive,
+                                loading: _loading,
+                                colors: colors,
+                              )
+                            : SizedBox(
+                                width: double.infinity,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const _VkLogo(size: 14),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              profileName,
+                                              style: AppTypography.heading(
+                                                '',
+                                                color: colors.textPrimary,
+                                                size: 15,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          if (_loading)
+                                            const SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: AppColors.accent,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        storage.hasProfile
+                                            ? 'Маскировка под звонки VK'
+                                            : 'Импорт: vk-turn:// через Add',
+                                        style: AppTypography.mono(
+                                          '',
+                                          color: colors.textSecondary,
+                                          size: 11,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      if (showStatus) ...[
+                                        const SizedBox(height: 6),
+                                        _StatusLine(
+                                          title: _statusTitle,
+                                          detail: _statusDetail,
+                                          loading: _loading,
+                                          captchaRedirectUri:
+                                              _captchaRedirectUri,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// VK TURN tucked away into a thin strip; tap to expand.
-class _CollapsedStrip extends StatelessWidget {
+/// VK TURN tucked away into a short chip; tap to stretch it back open.
+class _CollapsedChip extends StatelessWidget {
   final bool vkLive;
   final bool loading;
   final AppThemeColors colors;
 
-  const _CollapsedStrip({
+  const _CollapsedChip({
     required this.vkLive,
     required this.loading,
     required this.colors,
@@ -555,10 +577,11 @@ class _CollapsedStrip extends StatelessWidget {
             ? AppColors.connecting
             : colors.textSecondary.withValues(alpha: 0.4);
 
-    // Bare one-liner: expand chevron on the left, just "vk-turn".
+    // Short chip: arrow on the left, "vk turn", sized to its content.
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             Icons.keyboard_arrow_right_rounded,
@@ -566,19 +589,17 @@ class _CollapsedStrip extends StatelessWidget {
             color: colors.textSecondary,
           ),
           const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              'vk-turn',
-              style: AppTypography.mono(
-                '',
-                color: colors.textSecondary,
-                size: 11,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          Text(
+            'vk turn',
+            style: AppTypography.mono(
+              '',
+              color: colors.textSecondary,
+              size: 11,
             ),
+            maxLines: 1,
           ),
-          if (loading)
+          if (loading) ...[
+            const SizedBox(width: 8),
             const SizedBox(
               width: 10,
               height: 10,
@@ -586,8 +607,9 @@ class _CollapsedStrip extends StatelessWidget {
                 strokeWidth: 1.5,
                 color: AppColors.accent,
               ),
-            )
-          else if (vkLive)
+            ),
+          ] else if (vkLive) ...[
+            const SizedBox(width: 8),
             Container(
               width: 6,
               height: 6,
@@ -596,6 +618,7 @@ class _CollapsedStrip extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
+          ],
         ],
       ),
     );
