@@ -60,8 +60,8 @@ class ServerTile extends StatelessWidget {
     final selectedColor = AppColors.accent;
     // Desaturated grey glass base — calmer than the indigo card colour.
     final glassBase = context.isDarkTheme
-        ? const Color(0xFF20222B)
-        : const Color(0xFFECECF0);
+        ? const Color(0xFF262933)
+        : const Color(0xFFF0F0F4);
 
     return Dismissible(
       key: Key(server.id),
