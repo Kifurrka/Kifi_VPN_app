@@ -78,6 +78,10 @@ class TunnelConfigStorage {
 
   bool get noDtls => _box.get(AppConstants.tunnelNoDtlsKey) as bool? ?? false;
 
+  /// VK TURN tile collapsed to a thin strip in the server list.
+  bool get tileCollapsed =>
+      _box.get(AppConstants.tunnelTileCollapsedKey) as bool? ?? false;
+
   int get mtu =>
       _box.get(AppConstants.tunnelMtuKey) as int? ??
       AppConstants.vkTurnProxyMtu;
@@ -173,6 +177,9 @@ class TunnelConfigStorage {
   Future<void> saveDebug(bool value) => _box.put(AppConstants.tunnelDebugKey, value);
 
   Future<void> saveNoDtls(bool value) => _box.put(AppConstants.tunnelNoDtlsKey, value);
+
+  Future<void> saveTileCollapsed(bool value) =>
+      _box.put(AppConstants.tunnelTileCollapsedKey, value);
 
   Future<void> saveMtu(int value) => _box.put(
         AppConstants.tunnelMtuKey,

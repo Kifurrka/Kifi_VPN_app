@@ -112,7 +112,7 @@ class ServerTile extends StatelessWidget {
                     color: isSelected
                         ? selectedColor.withValues(alpha: 0.14)
                         : glassBase.withValues(
-                            alpha: context.isDarkTheme ? 0.12 : 0.6),
+                            alpha: context.isDarkTheme ? 0.10 : 0.55),
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                     border: isSelected
                         ? Border.all(

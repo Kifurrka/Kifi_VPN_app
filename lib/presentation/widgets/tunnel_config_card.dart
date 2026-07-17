@@ -32,6 +32,7 @@ class TunnelConfigCard extends StatefulWidget {
 
 class _TunnelConfigCardState extends State<TunnelConfigCard> {
   bool _loading = false;
+  bool _collapsed = false;
   bool _disconnecting = false;
   int _peakPhaseRank = 0;
   String _statusTitle = '';
@@ -42,7 +43,13 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
   @override
   void initState() {
     super.initState();
+    _collapsed = TunnelConfigStorage.instance.tileCollapsed;
     unawaited(_initService());
+  }
+
+  void _setCollapsed(bool value) {
+    setState(() => _collapsed = value);
+    unawaited(TunnelConfigStorage.instance.saveTileCollapsed(value));
   }
 
   Future<void> _initService() async {
@@ -392,8 +399,8 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
     final selectedColor = AppColors.accent;
     // Fluid Ambient glass, mirrors ServerTile — desaturated grey base.
     final glassColor = context.isDarkTheme
-        ? Colors.white.withValues(alpha: 0.12)
-        : const Color(0xFFF6F6FA).withValues(alpha: 0.6);
+        ? Colors.white.withValues(alpha: 0.10)
+        : const Color(0xFFF6F6FA).withValues(alpha: 0.55);
 
     return BlocListener<VpnConnectionBloc, VpnConnectionState>(
       listenWhen: (previous, current) =>
@@ -416,9 +423,11 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: storage.hasProfile && !_disconnecting
-                    ? () => unawaited(_handleTileTap())
-                    : null,
+                onTap: _collapsed
+                    ? () => _setCollapsed(false)
+                    : storage.hasProfile && !_disconnecting
+                        ? () => unawaited(_handleTileTap())
+                        : null,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
                 child: Ink(
                   decoration: BoxDecoration(
@@ -441,70 +450,160 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
                           ]
                         : null,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            const _VkLogo(size: 14),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                profileName,
-                                style: AppTypography.heading(
+                  child: _collapsed
+                      ? _CollapsedStrip(
+                          profileName: profileName,
+                          vkLive: vkLive,
+                          loading: _loading,
+                          colors: colors,
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  const _VkLogo(size: 14),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      profileName,
+                                      style: AppTypography.heading(
+                                        '',
+                                        color: colors.textPrimary,
+                                        size: 15,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (_loading)
+                                    const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.accent,
+                                      ),
+                                    ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: () => _setCollapsed(true),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(2),
+                                      child: Icon(
+                                        Icons.unfold_less_rounded,
+                                        size: 17,
+                                        color: colors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                storage.hasProfile
+                                    ? 'Маскировка под звонки VK'
+                                    : 'Импорт: vk-turn:// через Add',
+                                style: AppTypography.mono(
                                   '',
-                                  color: colors.textPrimary,
-                                  size: 15,
+                                  color: colors.textSecondary,
+                                  size: 11,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                            if (_loading)
-                              const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.accent,
+                              if (showStatus) ...[
+                                const SizedBox(height: 6),
+                                _StatusLine(
+                                  title: _statusTitle,
+                                  detail: _statusDetail,
+                                  loading: _loading,
+                                  captchaRedirectUri: _captchaRedirectUri,
                                 ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          storage.hasProfile
-                              ? 'Маскировка под звонки VK'
-                              : 'Импорт: vk-turn:// через Add',
-                          style: AppTypography.mono(
-                            '',
-                            color: colors.textSecondary,
-                            size: 11,
+                              ],
+                            ],
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                        if (showStatus) ...[
-                          const SizedBox(height: 6),
-                          _StatusLine(
-                            title: _statusTitle,
-                            detail: _statusDetail,
-                            loading: _loading,
-                            captchaRedirectUri: _captchaRedirectUri,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// VK TURN tucked away into a thin strip; tap to expand.
+class _CollapsedStrip extends StatelessWidget {
+  final String profileName;
+  final bool vkLive;
+  final bool loading;
+  final AppThemeColors colors;
+
+  const _CollapsedStrip({
+    required this.profileName,
+    required this.vkLive,
+    required this.loading,
+    required this.colors,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dotColor = vkLive
+        ? AppColors.connected
+        : loading
+            ? AppColors.connecting
+            : colors.textSecondary.withValues(alpha: 0.4);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: Row(
+        children: [
+          const _VkLogo(size: 9),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              profileName,
+              style: AppTypography.mono(
+                '',
+                color: colors.textSecondary,
+                size: 11,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (loading)
+            const SizedBox(
+              width: 10,
+              height: 10,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.5,
+                color: AppColors.accent,
+              ),
+            )
+          else
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.unfold_more_rounded,
+            size: 15,
+            color: colors.textSecondary,
+          ),
+        ],
       ),
     );
   }

@@ -39,6 +39,7 @@ class AppConstants {
   static const String tunnelManualCaptchaKey = 'tunnel_manual_captcha';
   static const String tunnelDebugKey = 'tunnel_debug';
   static const String tunnelNoDtlsKey = 'tunnel_no_dtls';
+  static const String tunnelTileCollapsedKey = 'tunnel_tile_collapsed';
   static const String tunnelMtuKey = 'tunnel_mtu';
 
   static const String vkTurnProxyServerId = '__vk_turn_proxy__';
