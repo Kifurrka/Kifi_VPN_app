@@ -52,6 +52,10 @@ func runWgStream(
 	tp := *params
 	tp.streamID = s.id
 
+	// Smart top-up bookkeeping (single goroutine per stream — no locking needed).
+	failStreak := 0
+	topups := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -65,6 +69,7 @@ func runWgStream(
 			return
 		}
 		if err == nil {
+			failStreak = 0
 			continue
 		}
 		if strings.Contains(err.Error(), "FATAL_CAPTCHA") {
@@ -101,6 +106,19 @@ func runWgStream(
 		log.Printf("[STREAM %d] %s", s.id, err)
 		setBridgePhaseDetail(PhaseRetry, fmt.Sprintf("stream %d: %s", s.id, err))
 		setBridgeActivity(err.Error())
+
+		// Smart top-up: if this stream keeps failing, it is likely pinned to a
+		// saturated relay. Move it to a fresh credentials group so the next
+		// attempt allocates a new relay instead of hammering the busy one.
+		failStreak++
+		if failStreak >= topupFailThreshold && topups < maxTopupPerStream {
+			topups++
+			failStreak = 0
+			reassignStreamToFreshRelay(s.id)
+			log.Printf("[STREAM %d] top-up: reassigning to a fresh relay (attempt %d/%d)",
+				s.id, topups, maxTopupPerStream)
+		}
+
 		select {
 		case <-ctx.Done():
 			return

@@ -41,11 +41,38 @@ const (
 	// each fetch is a potential captcha AND one distinct TURN relay. At 22 streams,
 	// 11 => 2 fetches (<=2 captchas, 2 relays) instead of 6 fetches at value 4.
 	streamsPerCache    = 11
+
+	// Smart top-up: a stream pinned to a busy relay can keep failing forever
+	// (retry hits the same relay). After this many consecutive failures it is
+	// reassigned to a fresh credentials group so its next fetch lands on a new
+	// relay — captchas are auto-solved now, so an extra fetch is cheap. Capped
+	// per stream so a genuinely-dead network can't spawn relays without bound.
+	topupFailThreshold = 3
+	maxTopupPerStream  = 4
+	// Base kept clear of the base group ids (streamID/streamsPerCache).
+	topupCacheBase = 100000
 )
 
-// getCacheID returns the shared cache ID for a given stream ID
+// streamCacheOverride maps a streamID to a reassigned cache id once its original
+// relay proved unusable; getCacheID consults it first.
+var streamCacheOverride sync.Map // int -> int
+var topupCacheSeq atomic.Int32
+
+// getCacheID returns the shared cache ID for a given stream ID, honouring any
+// smart-top-up reassignment.
 func getCacheID(streamID int) int {
+	if v, ok := streamCacheOverride.Load(streamID); ok {
+		return v.(int)
+	}
 	return streamID / streamsPerCache
+}
+
+// reassignStreamToFreshRelay points a persistently-failing stream at a brand-new
+// (empty) credentials cache, so its next credential fetch allocates a fresh TURN
+// relay instead of retrying the busy one it was pinned to.
+func reassignStreamToFreshRelay(streamID int) {
+	newID := topupCacheBase + int(topupCacheSeq.Add(1))
+	streamCacheOverride.Store(streamID, newID)
 }
 
 // credentialsStore manages per-stream credentials caches
