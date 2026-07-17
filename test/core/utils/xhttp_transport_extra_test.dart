@@ -12,8 +12,9 @@ void main() {
     expect(transport['scMaxEachPostBytes'], '1000000');
     expect(transport['scMinPostsIntervalMs'], '30');
     expect(transport['noGRPCHeader'], isTrue);
-    expect((transport['xmux'] as Map)['max_connections'], 4);
-    expect((transport['xmux'] as Map)['max_lifetime'], 300000);
+    // xmux keeps Xray's camelCase tags — the core reads those, not snake_case.
+    expect((transport['xmux'] as Map)['maxConcurrency'], 4);
+    expect((transport['xmux'] as Map)['cMaxLifetimeMs'], 300000);
   });
 
   test('maps scMaxConcurrentPosts (Xray alias) to scMaxBufferedPosts', () {

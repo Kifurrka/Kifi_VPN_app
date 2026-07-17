@@ -222,7 +222,7 @@ void main() {
 
       expect(transport['scMaxEachPostBytes'], '1000000');
       expect(transport['scMinPostsIntervalMs'], '30');
-      expect((transport['xmux'] as Map)['max_connections'], 4);
+      expect((transport['xmux'] as Map)['maxConcurrency'], 4);
     });
 
     test('VLESS TCP Reality uses concrete tunnel DNS upstream', () {

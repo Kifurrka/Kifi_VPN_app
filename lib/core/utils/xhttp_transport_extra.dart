@@ -124,25 +124,30 @@ class XhttpTransportExtra {
     }
   }
 
+  /// The core's xhttp `xmux` keeps Xray's camelCase JSON tags (maxConcurrency,
+  /// maxConnections, cMaxReuseTimes, hMaxRequestTimes, hMaxReusableSecs,
+  /// hKeepAlivePeriod). Earlier code converted these to snake_case, which the
+  /// core silently ignored — so xmux (and thus upload concurrency) was lost.
+  /// Pass the camelCase keys through, accepting snake_case aliases on input.
   static Map<String, dynamic> _mapXmux(Map<String, dynamic> xmux) {
     final mapped = <String, dynamic>{};
     const pairs = {
-      'maxConcurrency': 'max_connections',
-      'max_connections': 'max_connections',
-      'cMaxReuseTimes': 'max_reuse_times',
-      'max_reuse_times': 'max_reuse_times',
-      'cMaxLifetimeMs': 'max_lifetime',
-      'max_lifetime': 'max_lifetime',
-      'hMaxRequestTimes': 'max_requests',
-      'max_requests': 'max_requests',
-      'hKeepAlivePeriod': 'keep_alive_interval',
-      'keep_alive_interval': 'keep_alive_interval',
+      'maxConcurrency': ['maxConcurrency', 'max_concurrency'],
+      'maxConnections': ['maxConnections', 'max_connections'],
+      'cMaxReuseTimes': ['cMaxReuseTimes', 'c_max_reuse_times', 'max_reuse_times'],
+      'cMaxLifetimeMs': ['cMaxLifetimeMs', 'c_max_lifetime_ms', 'max_lifetime'],
+      'hMaxRequestTimes': ['hMaxRequestTimes', 'h_max_request_times', 'max_requests'],
+      'hMaxReusableSecs': ['hMaxReusableSecs', 'h_max_reusable_secs'],
+      'hKeepAlivePeriod': ['hKeepAlivePeriod', 'h_keep_alive_period', 'keep_alive_interval'],
     };
 
     for (final entry in pairs.entries) {
-      final value = xmux[entry.key];
-      if (value == null) continue;
-      mapped[entry.value] = value;
+      for (final key in entry.value) {
+        final value = xmux[key];
+        if (value == null) continue;
+        mapped[entry.key] = value;
+        break;
+      }
     }
 
     return mapped;

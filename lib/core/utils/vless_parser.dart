@@ -69,8 +69,9 @@ class VlessParser {
       final wsPath = params['path'] ?? '';
       final wsHost = params['host'] ?? params['sni'] ?? host;
       final xhttpMode = network == 'xhttp' ? (params['mode'] ?? '') : '';
-      final xhttpExtra =
-          network == 'xhttp' ? _normalizeXhttpExtra(params['extra']) : '';
+      final xhttpExtra = network == 'xhttp'
+          ? _buildXhttpExtra(params['extra'], params['concurrency'])
+          : '';
 
       return Server(
         id: const Uuid().v4(),
@@ -108,15 +109,32 @@ class VlessParser {
     return v == '1' || v == 'true' || v == 'yes';
   }
 
-  /// Keeps valid JSON objects as compact strings; ignores malformed values.
-  String _normalizeXhttpExtra(String? raw) {
-    final trimmed = raw?.trim() ?? '';
-    if (trimmed.isEmpty) return '';
-    try {
-      final decoded = jsonDecode(trimmed);
-      if (decoded is Map) return jsonEncode(decoded);
-    } catch (_) {}
-    return '';
+  /// Builds the xhttp `extra` JSON, folding in the bare `concurrency` link
+  /// param as `xmux.maxConcurrency`. Xray/Happ honour `concurrency` to open N
+  /// parallel xmux streams; without it the core runs a single stream and upload
+  /// crawls. An explicit xmux in `extra` wins over the shorthand.
+  String _buildXhttpExtra(String? rawExtra, String? concurrency) {
+    Map<String, dynamic> extra = {};
+    final trimmed = rawExtra?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map) extra = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+
+    final conc = int.tryParse(concurrency?.trim() ?? '');
+    if (conc != null && conc > 0) {
+      final xmux = extra['xmux'] is Map
+          ? Map<String, dynamic>.from(extra['xmux'] as Map)
+          : <String, dynamic>{};
+      if (xmux['maxConcurrency'] == null && xmux['max_concurrency'] == null) {
+        xmux['maxConcurrency'] = conc;
+        extra['xmux'] = xmux;
+      }
+    }
+
+    return extra.isEmpty ? '' : jsonEncode(extra);
   }
 
   /// Marzban uses `type=tcp` for Reality; treat blank/missing as tcp.
