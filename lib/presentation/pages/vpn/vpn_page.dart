@@ -770,8 +770,17 @@ class _VpnServerList extends StatelessWidget {
               const SizedBox(height: 4),
               buildActionsBar(showSpeedActions: !singleSubscriptionOnly),
               Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 24),
+                child: ShaderMask(
+                  shaderCallback: (rect) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    // Fade content into the top edge instead of a hard cut.
+                    colors: [Colors.transparent, Colors.black],
+                    stops: [0.0, 0.05],
+                  ).createShader(rect),
+                  blendMode: BlendMode.dstIn,
+                  child: ListView.builder(
+                  padding: const EdgeInsets.only(top: 8, bottom: 24),
                   itemCount: groups.length + headerCount,
                   itemBuilder: (context, index) {
                     if (vkSectionVisible && index == 0) {
@@ -896,6 +905,7 @@ class _VpnServerList extends StatelessWidget {
                       ),
                     );
                   },
+                ),
                 ),
               ),
             ],

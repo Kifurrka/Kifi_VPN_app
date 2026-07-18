@@ -418,7 +418,11 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
         _syncIdlePanelIfNeeded(state);
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        // Collapsed is just a compact chip — no vertical breathing room; the
+        // expanded card gets a little so the collapse arrow isn't cramped.
+        padding: _collapsed
+            ? const EdgeInsets.symmetric(horizontal: 16)
+            : const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -429,7 +433,7 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
                 onTap: () => _setCollapsed(true),
                 borderRadius: BorderRadius.circular(10),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 12, 2),
+                  padding: const EdgeInsets.fromLTRB(4, 0, 12, 6),
                   child: Icon(
                     Icons.keyboard_arrow_down_rounded,
                     size: 20,
@@ -583,7 +587,7 @@ class _CollapsedChip extends StatelessWidget {
 
     // Short chip: arrow on the left, "vk turn", sized to its content.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
+      padding: const EdgeInsets.fromLTRB(6, 2, 12, 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
