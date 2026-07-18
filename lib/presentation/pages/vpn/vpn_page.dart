@@ -749,8 +749,13 @@ class _VpnServerList extends StatelessWidget {
             );
           }
 
+          final visibleServers = state.hideXhttpNodes
+              ? state.servers
+                  .where((s) => !(s.isVless && s.network == 'xhttp'))
+                  .toList()
+              : state.servers;
           final groups = ServerGrouper.group(
-            state.servers,
+            visibleServers,
             groupOrder: state.subscriptionGroupOrder,
           );
           final subscriptionGroups =
@@ -869,6 +874,9 @@ class _VpnServerList extends StatelessWidget {
                                           .moveSubscriptionGroupToTop(group.id)
                                       : null,
                                   onDelete: () => onDeleteGroup(group),
+                                  hideXhttpNodes: state.hideXhttpNodes,
+                                  onToggleHideXhttp: () =>
+                                      cubit.toggleHideXhttpNodes(),
                                   strings: strings,
                                   color: colors.textSecondary,
                                 ),
@@ -962,6 +970,8 @@ class _GroupMenu extends StatelessWidget {
   final VoidCallback? onRefresh;
   final VoidCallback? onMoveToTop;
   final VoidCallback onDelete;
+  final bool hideXhttpNodes;
+  final VoidCallback onToggleHideXhttp;
   final AppStrings strings;
   final Color color;
 
@@ -970,6 +980,8 @@ class _GroupMenu extends StatelessWidget {
     required this.onRefresh,
     this.onMoveToTop,
     required this.onDelete,
+    required this.hideXhttpNodes,
+    required this.onToggleHideXhttp,
     required this.strings,
     required this.color,
   });
@@ -982,9 +994,27 @@ class _GroupMenu extends StatelessWidget {
         onSelected: (value) {
           if (value == 'refresh') onRefresh?.call();
           if (value == 'move_top') onMoveToTop?.call();
+          if (value == 'toggle_xhttp') onToggleHideXhttp();
           if (value == 'delete') onDelete();
         },
         itemBuilder: (context) => [
+          PopupMenuItem(
+            value: 'toggle_xhttp',
+            child: Row(
+              children: [
+                Icon(
+                  hideXhttpNodes
+                      ? Icons.visibility_rounded
+                      : Icons.visibility_off_rounded,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                Text(hideXhttpNodes
+                    ? 'Показать xhttp ноды'
+                    : 'Скрыть xhttp ноды'),
+              ],
+            ),
+          ),
           if (!isDirect && onRefresh != null)
             PopupMenuItem(
               value: 'refresh',

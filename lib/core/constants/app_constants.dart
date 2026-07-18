@@ -146,6 +146,7 @@ class AppConstants {
   static const String devSettingsVkTurnSectionVisibleKey =
       'dev_vk_turn_section_visible';
   static const String devSettingsVkTurnUnlockedKey = 'dev_vk_turn_unlocked';
+  static const String devSettingsHideXhttpNodesKey = 'dev_hide_xhttp_nodes';
 
   /// Deep link host/path for VK TURN unlock stub (`vpnapp://unlock/vk-turn`).
   static const String vkTurnProxyUnlockDeepLinkHost = 'unlock';

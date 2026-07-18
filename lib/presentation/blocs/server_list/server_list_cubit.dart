@@ -167,6 +167,7 @@ class ServerListCubit extends Cubit<ServerListState> {
           lastRecommendedServerId: lastRecommendedId,
           configEditingEnabled: devSettings.configEditingEnabled,
           vkTurnProxySectionVisible: devSettings.vkTurnProxySectionVisible,
+          hideXhttpNodes: devSettings.hideXhttpNodes,
           vkTurnProxyUnlocked: devSettings.vkTurnProxyUnlocked,
           pingNodeEnabled: devSettings.pingNodeEnabled,
         ),
@@ -437,6 +438,16 @@ class ServerListCubit extends Cubit<ServerListState> {
     await setDevSettings(devSettings.copyWith(pingCacheTtlMin: minutes));
   }
 
+  /// Toggle hiding of VLESS-XHTTP nodes across the whole list.
+  Future<void> toggleHideXhttpNodes() async {
+    final current = state;
+    if (current is! ServerListLoaded) return;
+    final next = !current.hideXhttpNodes;
+    final devSettings = await getDevSettings();
+    await setDevSettings(devSettings.copyWith(hideXhttpNodes: next));
+    emit(current.copyWith(hideXhttpNodes: next));
+  }
+
   Future<void> syncConfigEditingEnabled() async {
     final devSettings = await getDevSettings();
     final current = state;
@@ -456,6 +467,7 @@ class ServerListCubit extends Cubit<ServerListState> {
       emit(
         current.copyWith(
           vkTurnProxySectionVisible: devSettings.vkTurnProxySectionVisible,
+          hideXhttpNodes: devSettings.hideXhttpNodes,
           vkTurnProxyUnlocked: devSettings.vkTurnProxyUnlocked,
           pingNodeEnabled: devSettings.pingNodeEnabled,
         ),

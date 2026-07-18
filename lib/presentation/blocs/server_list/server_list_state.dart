@@ -55,6 +55,9 @@ class ServerListLoaded extends ServerListState {
   /// VK TURN full panel unlocked via bot deep link.
   final bool vkTurnProxyUnlocked;
 
+  /// Hide VLESS-XHTTP nodes from the list.
+  final bool hideXhttpNodes;
+
   /// When false, node (TCP) ping is disabled — node badge shows as not measured.
   final bool pingNodeEnabled;
 
@@ -74,6 +77,7 @@ class ServerListLoaded extends ServerListState {
     this.lastRecommendedServerId,
     this.configEditingEnabled = false,
     this.vkTurnProxySectionVisible = true,
+    this.hideXhttpNodes = false,
     this.vkTurnProxyUnlocked = false,
     this.pingNodeEnabled = false,
   });
@@ -111,6 +115,7 @@ class ServerListLoaded extends ServerListState {
     String? lastRecommendedServerId,
     bool? configEditingEnabled,
     bool? vkTurnProxySectionVisible,
+    bool? hideXhttpNodes,
     bool? vkTurnProxyUnlocked,
     bool? pingNodeEnabled,
   }) {
@@ -136,6 +141,7 @@ class ServerListLoaded extends ServerListState {
           configEditingEnabled ?? this.configEditingEnabled,
       vkTurnProxySectionVisible:
           vkTurnProxySectionVisible ?? this.vkTurnProxySectionVisible,
+      hideXhttpNodes: hideXhttpNodes ?? this.hideXhttpNodes,
       vkTurnProxyUnlocked:
           vkTurnProxyUnlocked ?? this.vkTurnProxyUnlocked,
       pingNodeEnabled: pingNodeEnabled ?? this.pingNodeEnabled,
@@ -159,6 +165,7 @@ class ServerListLoaded extends ServerListState {
         lastRecommendedServerId,
         configEditingEnabled,
         vkTurnProxySectionVisible,
+        hideXhttpNodes,
         vkTurnProxyUnlocked,
         pingNodeEnabled,
       ];

@@ -230,6 +230,8 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
         .get(AppConstants.devSettingsVkTurnSectionVisibleKey) as bool?;
     final vkTurnUnlocked =
         _settingsBox.get(AppConstants.devSettingsVkTurnUnlockedKey) as bool?;
+    final hideXhttpNodes =
+        _settingsBox.get(AppConstants.devSettingsHideXhttpNodesKey) as bool?;
 
     return DevSettings(
       pingTarget: pingTarget,
@@ -242,6 +244,7 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
       pingNodeEnabled: pingNodeEnabled ?? DevSettings.defaults.pingNodeEnabled,
       vkTurnProxySectionVisible: vkTurnSectionVisible ?? true,
       vkTurnProxyUnlocked: vkTurnUnlocked ?? false,
+      hideXhttpNodes: hideXhttpNodes ?? false,
     );
   }
 
@@ -293,6 +296,10 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
     await _settingsBox.put(
       AppConstants.devSettingsVkTurnUnlockedKey,
       settings.vkTurnProxyUnlocked,
+    );
+    await _settingsBox.put(
+      AppConstants.devSettingsHideXhttpNodesKey,
+      settings.hideXhttpNodes,
     );
   }
 

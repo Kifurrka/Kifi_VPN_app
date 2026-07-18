@@ -29,5 +29,6 @@ bool serversBodyBuildWhen(ServerListState previous, ServerListState current) {
       previous.pingThresholds != current.pingThresholds ||
       previous.serverSortMode != current.serverSortMode ||
       previous.vkTurnProxySectionVisible != current.vkTurnProxySectionVisible ||
-      previous.vkTurnProxyUnlocked != current.vkTurnProxyUnlocked;
+      previous.vkTurnProxyUnlocked != current.vkTurnProxyUnlocked ||
+      previous.hideXhttpNodes != current.hideXhttpNodes;
 }
