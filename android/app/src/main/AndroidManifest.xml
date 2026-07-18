@@ -24,6 +24,7 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:largeHeap="true"
+        android:enableOnBackInvokedCallback="false"
         android:networkSecurityConfig="@xml/network_security_config">
 
         <!-- Required: declare Flutter v2 embedding -->

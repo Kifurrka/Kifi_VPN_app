@@ -73,6 +73,12 @@ Future<void> _bootstrapApp() async {
     ]);
   }
 
+  // Keep the status bar visible (edge-to-edge, content draws behind it) — the
+  // launch theme's fullscreen flag would otherwise carry over and hide it.
+  if (!isDesktopUi) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,

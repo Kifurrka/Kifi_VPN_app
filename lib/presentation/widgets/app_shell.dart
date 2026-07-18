@@ -11,9 +11,21 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.colors.background,
-      body: navigationShell,
+    // On a non-home branch (Config/Split), back should return to Home instead
+    // of exiting the app. BackButtonListener hooks the dispatcher directly,
+    // which the go_router shell's own back handling doesn't consult via PopScope.
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        if (navigationShell.currentIndex != 0) {
+          navigationShell.goBranch(0);
+          return true; // handled — don't exit the app
+        }
+        return false; // on Home — let the system handle it
+      },
+      child: Scaffold(
+        backgroundColor: context.colors.background,
+        body: navigationShell,
+      ),
     );
   }
 }

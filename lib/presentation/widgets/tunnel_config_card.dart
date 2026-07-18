@@ -418,7 +418,7 @@ class _TunnelConfigCardState extends State<TunnelConfigCard> {
         _syncIdlePanelIfNeeded(state);
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

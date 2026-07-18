@@ -549,6 +549,10 @@ class _VpnActionsBar extends StatelessWidget {
           final loadedState = state is ServerListLoaded ? state : null;
           final loaded = loadedState != null && loadedState.servers.isNotEmpty;
           final isPinging = loadedState?.isPinging ?? false;
+          // Only spin this bar's icon for a global ping-all; a per-subscription
+          // ping spins that group's own icon, not this one.
+          final isGlobalPinging =
+              isPinging && loadedState?.pingingSourceGroupId == null;
           final isRestoringVpn = loadedState?.isRestoringVpn ?? false;
           final isBusy = isPinging || isRestoringVpn;
 
@@ -579,7 +583,7 @@ class _VpnActionsBar extends StatelessWidget {
                             size: 20,
                             color: AppColors.accent,
                           )
-                        : isPinging
+                        : isGlobalPinging
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
@@ -708,7 +712,7 @@ class _VpnServerList extends StatelessWidget {
 
           final vkSectionVisible = state.vkTurnProxySectionVisible;
           Widget buildActionsBar({required bool showSpeedActions}) => Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
                 child: _VpnActionsBar(
                   onAdd: onAdd,
                   onPingAll: onPingAll,
