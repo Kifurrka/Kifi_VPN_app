@@ -2,11 +2,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
+import 'package:vless_vpn_app/presentation/blocs/account/account_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/presentation/pages/servers/server_config_inspector_page.dart';
+import 'package:vless_vpn_app/presentation/pages/account/account_page.dart';
+import 'package:vless_vpn_app/presentation/pages/account/account_store_page.dart';
 import 'package:vless_vpn_app/presentation/pages/vpn/vpn_page.dart';
 import 'package:vless_vpn_app/presentation/pages/logs/logs_page.dart';
 import 'package:vless_vpn_app/presentation/pages/settings/dev_settings_page.dart';
@@ -57,6 +60,26 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: RouteConstants.vkTurnCalibration,
       builder: (context, state) => const VkTurnCalibrationPage(),
+    ),
+    GoRoute(
+      path: RouteConstants.account,
+      builder: (context, state) {
+        final serverListCubit = state.extra;
+        return MultiBlocProvider(
+          providers: [
+            if (serverListCubit is ServerListCubit)
+              BlocProvider.value(value: serverListCubit),
+            BlocProvider<AccountCubit>(
+              create: (_) => sl<AccountCubit>()..load(),
+            ),
+          ],
+          child: const AccountPage(),
+        );
+      },
+    ),
+    GoRoute(
+      path: RouteConstants.accountStore,
+      builder: (context, state) => const AccountStorePage(),
     ),
     GoRoute(
       path: RouteConstants.serverInspector,

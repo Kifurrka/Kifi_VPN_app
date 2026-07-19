@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:developer' as dev;
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,7 +12,9 @@ import 'package:vless_vpn_app/core/utils/server_latency_tester.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
 import 'package:vless_vpn_app/core/errors/exceptions.dart';
+import 'package:vless_vpn_app/core/utils/vk_turn_link_parser.dart';
 import 'package:vless_vpn_app/core/utils/vk_turn_proxy_subscription_importer.dart';
+import 'package:vless_vpn_app/domain/entities/account.dart';
 import 'package:vless_vpn_app/domain/entities/dev_settings.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
 import 'package:vless_vpn_app/domain/entities/server_sort_mode.dart';
@@ -123,6 +126,8 @@ class ServerListCubit extends Cubit<ServerListState> {
       final selectedId = await serverRepository.getSelectedServerId();
       final devSettings = await getDevSettings();
       final groupOrder = await serverRepository.getSubscriptionGroupOrder();
+      final accountOwnedGroupIds =
+          await serverRepository.getAccountOwnedGroupIds();
       final pingCache = await serverRepository.getPingCache();
       final lastRecommendedId = preservedLastRecommended ??
           await serverRepository.getLastRecommendedServerId();
@@ -167,7 +172,8 @@ class ServerListCubit extends Cubit<ServerListState> {
           lastRecommendedServerId: lastRecommendedId,
           configEditingEnabled: devSettings.configEditingEnabled,
           vkTurnProxySectionVisible: devSettings.vkTurnProxySectionVisible,
-          hideXhttpNodes: devSettings.hideXhttpNodes,
+          xhttpHiddenGroupIds: devSettings.xhttpHiddenGroupIds,
+          accountOwnedGroupIds: accountOwnedGroupIds,
           vkTurnProxyUnlocked: devSettings.vkTurnProxyUnlocked,
           pingNodeEnabled: devSettings.pingNodeEnabled,
         ),
@@ -307,6 +313,9 @@ class ServerListCubit extends Cubit<ServerListState> {
   Future<void> deleteSubscriptionGroup(String groupId) async {
     final current = state;
     if (current is! ServerListLoaded) return;
+    // "Our" account subscriptions are managed by the account and cannot be
+    // deleted from the list.
+    if (current.accountOwnedGroupIds.contains(groupId)) return;
     try {
       final toDelete = current.servers
           .where((s) => (s.sourceGroup.isEmpty ? 'direct' : s.sourceGroup) == groupId)
@@ -351,13 +360,35 @@ class ServerListCubit extends Cubit<ServerListState> {
       return importVkTurnProxyUnlock(clip.vkTurnUnlock!);
     }
     if (clip.subscription != null) {
+      // If this subscription is already imported, don't silently re-add it —
+      // the caller opens the manual sheet instead (returning null signals that).
+      if (_isSubscriptionAlreadyImported(clip.subscription!)) return null;
       return addFromSubscriptionUrl(clip.subscription!);
     }
+    if (_isLinkAlreadyImported(clip.link!)) return null;
     final server = await addFromLink(clip.link!);
     if (server == null) {
       return const SubscriptionImportResult(importedCount: 0);
     }
     return const SubscriptionImportResult(importedCount: 1);
+  }
+
+  /// True when a subscription with the same group key is already in the list.
+  bool _isSubscriptionAlreadyImported(String url) {
+    final current = state;
+    if (current is! ServerListLoaded) return false;
+    final groupKey = ServerGrouper.subscriptionGroupKey(url);
+    return current.servers.any((s) => s.sourceGroup == groupKey);
+  }
+
+  /// True when a single node with the same connection endpoint already exists.
+  bool _isLinkAlreadyImported(String link) {
+    final current = state;
+    if (current is! ServerListLoaded) return false;
+    final incoming = Uri.tryParse(link.trim());
+    if (incoming == null || incoming.host.isEmpty) return false;
+    return current.servers.any((s) =>
+        s.address == incoming.host && s.port == incoming.port);
   }
 
   Future<void> restoreServer(Server server) async {
@@ -438,14 +469,164 @@ class ServerListCubit extends Cubit<ServerListState> {
     await setDevSettings(devSettings.copyWith(pingCacheTtlMin: minutes));
   }
 
-  /// Toggle hiding of VLESS-XHTTP nodes across the whole list.
-  Future<void> toggleHideXhttpNodes() async {
+  /// Toggle hiding of VLESS-XHTTP nodes for a single subscription group.
+  Future<void> toggleHideXhttpNodes(String groupId) async {
     final current = state;
     if (current is! ServerListLoaded) return;
-    final next = !current.hideXhttpNodes;
+    final next = List<String>.from(current.xhttpHiddenGroupIds);
+    if (next.contains(groupId)) {
+      next.remove(groupId);
+    } else {
+      next.add(groupId);
+    }
     final devSettings = await getDevSettings();
-    await setDevSettings(devSettings.copyWith(hideXhttpNodes: next));
-    emit(current.copyWith(hideXhttpNodes: next));
+    await setDevSettings(devSettings.copyWith(xhttpHiddenGroupIds: next));
+    emit(current.copyWith(xhttpHiddenGroupIds: next));
+  }
+
+  /// Imports the account's subscriptions and records their group ids as
+  /// account-owned, so they render as non-deletable "our" subscriptions.
+  ///
+  /// VK TURN subscriptions arrive as `vk-turn://` links and configure the VK
+  /// TURN proxy instead of creating a deletable server group.
+  ///
+  /// Returns the set of group ids that were successfully imported.
+  Future<Set<String>> importAccountSubscriptions(
+    List<AccountSubscription> subscriptions,
+  ) async {
+    final owned = <String>{};
+
+    for (final sub in subscriptions) {
+      final url = sub.importUrl?.trim() ?? '';
+      final label = sub.serviceName.isEmpty ? sub.id : sub.serviceName;
+      final base64 = sub.subscriptionContentBase64?.trim();
+
+      // VK TURN service: may arrive as a vk-turn:// link in import_url, or as
+      // an inline base64 payload. Either way it configures the VK TURN proxy
+      // rather than creating a deletable server group.
+      final vkPayload = _vkTurnPayloadFor(url, base64);
+      if (vkPayload != null) {
+        final result = await importVkTurnLink(vkPayload);
+        _log('account sub "$label" (VK TURN, '
+            'src=${url.isNotEmpty ? "url" : "base64"}): '
+            'unlocked=${result.vkTurnUnlocked}, err=${result.errorCode}');
+        continue;
+      }
+
+      if (url.isEmpty) {
+        _log('account sub "$label": no import_url '
+            '(base64=${base64 != null}) — skipped');
+        continue;
+      }
+
+      final groupKey = ServerGrouper.subscriptionGroupKey(url);
+      final alreadyOwned = owned.contains(groupKey);
+      // Same host imported twice in one run just refreshes nodes; still mark
+      // it owned but skip the redundant fetch.
+      if (alreadyOwned) {
+        _log('account sub "$label": group "$groupKey" already imported '
+            'this run — skipped');
+        continue;
+      }
+
+      final result = await addFromSubscriptionUrl(url);
+      _log('account sub "$label" ($url) → group "$groupKey": '
+          'imported ${result.importedCount}, err=${result.errorCode}');
+      // A VK TURN http subscription unlocks the proxy — it has no server group.
+      if (result.vkTurnUnlocked) continue;
+      if (result.importedCount > 0 || _isSubscriptionAlreadyImported(url)) {
+        owned.add(groupKey);
+      }
+    }
+
+    // Collapse identical physical servers that several subscriptions expose
+    // under different per-subscription credentials (same address:port, but a
+    // different uuid/password, so the generic identity dedup misses them).
+    await _dedupAccountOwnedServersByEndpoint(owned);
+
+    await _persistAccountOwnedGroups(owned);
+    return owned;
+  }
+
+  /// Returns a VK TURN payload string to import when [url] or the decoded
+  /// [base64] content is a VK TURN link / unlock payload; null otherwise.
+  String? _vkTurnPayloadFor(String url, String? base64) {
+    if (url.isNotEmpty &&
+        (VkTurnLinkParser.isVkTurnLink(url) ||
+            VkTurnProxySubscriptionImporter.isInlineUnlockPayload(url))) {
+      return url;
+    }
+    if (base64 != null && base64.isNotEmpty) {
+      String? decoded;
+      try {
+        decoded = utf8.decode(base64Decode(base64));
+      } catch (_) {
+        decoded = null;
+      }
+      if (decoded != null &&
+          (VkTurnLinkParser.isVkTurnLink(decoded) ||
+              VkTurnProxySubscriptionImporter.isInlineUnlockPayload(decoded))) {
+        return decoded;
+      }
+    }
+    return null;
+  }
+
+  /// Removes duplicate account-owned servers that share the same connection
+  /// endpoint (address + port), keeping the currently selected one if any,
+  /// otherwise the first encountered.
+  Future<void> _dedupAccountOwnedServersByEndpoint(
+    Set<String> ownedGroups,
+  ) async {
+    if (ownedGroups.isEmpty) return;
+    final servers = await serverRepository.getServers();
+    final selectedId = await serverRepository.getSelectedServerId();
+
+    final byEndpoint = <String, List<Server>>{};
+    for (final s in servers) {
+      if (!ownedGroups.contains(s.sourceGroup)) continue;
+      final key = '${s.address}|${s.port}';
+      byEndpoint.putIfAbsent(key, () => []).add(s);
+    }
+
+    final toDelete = <String>[];
+    for (final group in byEndpoint.values) {
+      if (group.length < 2) continue;
+      // Keep the selected server if it is one of the duplicates.
+      Server keep = group.firstWhere(
+        (s) => s.id == selectedId,
+        orElse: () => group.first,
+      );
+      for (final s in group) {
+        if (s.id != keep.id) toDelete.add(s.id);
+      }
+    }
+
+    if (toDelete.isEmpty) return;
+    _log('account dedup: removing ${toDelete.length} duplicate '
+        'server(s) by endpoint');
+    for (final id in toDelete) {
+      await deleteServer(id);
+    }
+    await loadServers();
+  }
+
+  /// Replaces the set of account-owned (non-deletable) subscription groups.
+  Future<void> setAccountOwnedGroups(Set<String> groupIds) =>
+      _persistAccountOwnedGroups(groupIds);
+
+  /// Clears account ownership marks (e.g. on logout) — the subscriptions
+  /// themselves stay; they simply become deletable again.
+  Future<void> clearAccountOwnedGroups() =>
+      _persistAccountOwnedGroups(const {});
+
+  Future<void> _persistAccountOwnedGroups(Set<String> groupIds) async {
+    final list = groupIds.toList();
+    await serverRepository.saveAccountOwnedGroupIds(list);
+    final current = state;
+    if (current is ServerListLoaded) {
+      emit(current.copyWith(accountOwnedGroupIds: list));
+    }
   }
 
   Future<void> syncConfigEditingEnabled() async {
@@ -467,7 +648,7 @@ class ServerListCubit extends Cubit<ServerListState> {
       emit(
         current.copyWith(
           vkTurnProxySectionVisible: devSettings.vkTurnProxySectionVisible,
-          hideXhttpNodes: devSettings.hideXhttpNodes,
+          xhttpHiddenGroupIds: devSettings.xhttpHiddenGroupIds,
           vkTurnProxyUnlocked: devSettings.vkTurnProxyUnlocked,
           pingNodeEnabled: devSettings.pingNodeEnabled,
         ),

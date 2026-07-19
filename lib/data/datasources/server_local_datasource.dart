@@ -42,6 +42,8 @@ abstract class ServerLocalDatasource {
   Future<void> clearPingCache();
   Future<String?> getLastRecommendedServerId();
   Future<void> setLastRecommendedServerId(String? id);
+  Future<List<String>> getAccountOwnedGroupIds();
+  Future<void> saveAccountOwnedGroupIds(List<String> groupIds);
 }
 
 class ServerLocalDatasourceImpl implements ServerLocalDatasource {
@@ -230,8 +232,9 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
         .get(AppConstants.devSettingsVkTurnSectionVisibleKey) as bool?;
     final vkTurnUnlocked =
         _settingsBox.get(AppConstants.devSettingsVkTurnUnlockedKey) as bool?;
-    final hideXhttpNodes =
-        _settingsBox.get(AppConstants.devSettingsHideXhttpNodesKey) as bool?;
+    final xhttpHiddenGroups = (_settingsBox
+            .get(AppConstants.devSettingsXhttpHiddenGroupsKey) as List?)
+        ?.cast<String>();
 
     return DevSettings(
       pingTarget: pingTarget,
@@ -244,7 +247,7 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
       pingNodeEnabled: pingNodeEnabled ?? DevSettings.defaults.pingNodeEnabled,
       vkTurnProxySectionVisible: vkTurnSectionVisible ?? true,
       vkTurnProxyUnlocked: vkTurnUnlocked ?? false,
-      hideXhttpNodes: hideXhttpNodes ?? false,
+      xhttpHiddenGroupIds: xhttpHiddenGroups ?? const [],
     );
   }
 
@@ -298,8 +301,8 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
       settings.vkTurnProxyUnlocked,
     );
     await _settingsBox.put(
-      AppConstants.devSettingsHideXhttpNodesKey,
-      settings.hideXhttpNodes,
+      AppConstants.devSettingsXhttpHiddenGroupsKey,
+      settings.xhttpHiddenGroupIds,
     );
   }
 
@@ -321,6 +324,18 @@ class ServerLocalDatasourceImpl implements ServerLocalDatasource {
   @override
   Future<void> saveSubscriptionGroupOrder(List<String> order) async {
     await _settingsBox.put(AppConstants.subscriptionGroupOrderKey, order);
+  }
+
+  @override
+  Future<List<String>> getAccountOwnedGroupIds() async {
+    final raw = _settingsBox.get(AppConstants.accountOwnedGroupIdsKey);
+    if (raw is! List) return [];
+    return raw.whereType<String>().toList();
+  }
+
+  @override
+  Future<void> saveAccountOwnedGroupIds(List<String> groupIds) async {
+    await _settingsBox.put(AppConstants.accountOwnedGroupIdsKey, groupIds);
   }
 
   List<String> _readStringList(String key, List<String> defaults) {

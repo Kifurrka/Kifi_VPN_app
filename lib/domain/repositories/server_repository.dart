@@ -81,4 +81,10 @@ abstract class ServerRepository {
   Future<String?> getLastRecommendedServerId();
 
   Future<void> setLastRecommendedServerId(String? id);
+
+  /// Subscription group ids that belong to the linked account ("our"
+  /// subscriptions). These are auto-managed and cannot be deleted by the user.
+  Future<List<String>> getAccountOwnedGroupIds();
+
+  Future<void> saveAccountOwnedGroupIds(List<String> groupIds);
 }

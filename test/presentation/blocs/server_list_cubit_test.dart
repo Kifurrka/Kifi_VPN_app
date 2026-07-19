@@ -125,6 +125,10 @@ void main() {
         .thenAnswer((_) async => []);
     when(() => mockRepo.saveSubscriptionGroupOrder(any()))
         .thenAnswer((_) async {});
+    when(() => mockRepo.getAccountOwnedGroupIds())
+        .thenAnswer((_) async => []);
+    when(() => mockRepo.saveAccountOwnedGroupIds(any()))
+        .thenAnswer((_) async {});
   });
 
   ServerListCubit buildCubit() => ServerListCubit(

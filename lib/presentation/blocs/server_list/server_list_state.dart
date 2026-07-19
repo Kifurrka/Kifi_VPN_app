@@ -55,8 +55,12 @@ class ServerListLoaded extends ServerListState {
   /// VK TURN full panel unlocked via bot deep link.
   final bool vkTurnProxyUnlocked;
 
-  /// Hide VLESS-XHTTP nodes from the list.
-  final bool hideXhttpNodes;
+  /// Subscription group ids whose VLESS-XHTTP nodes are hidden.
+  final List<String> xhttpHiddenGroupIds;
+
+  /// Subscription group ids owned by the linked account ("our" subscriptions);
+  /// these cannot be deleted by the user.
+  final List<String> accountOwnedGroupIds;
 
   /// When false, node (TCP) ping is disabled — node badge shows as not measured.
   final bool pingNodeEnabled;
@@ -77,7 +81,8 @@ class ServerListLoaded extends ServerListState {
     this.lastRecommendedServerId,
     this.configEditingEnabled = false,
     this.vkTurnProxySectionVisible = true,
-    this.hideXhttpNodes = false,
+    this.xhttpHiddenGroupIds = const [],
+    this.accountOwnedGroupIds = const [],
     this.vkTurnProxyUnlocked = false,
     this.pingNodeEnabled = false,
   });
@@ -115,7 +120,8 @@ class ServerListLoaded extends ServerListState {
     String? lastRecommendedServerId,
     bool? configEditingEnabled,
     bool? vkTurnProxySectionVisible,
-    bool? hideXhttpNodes,
+    List<String>? xhttpHiddenGroupIds,
+    List<String>? accountOwnedGroupIds,
     bool? vkTurnProxyUnlocked,
     bool? pingNodeEnabled,
   }) {
@@ -141,7 +147,9 @@ class ServerListLoaded extends ServerListState {
           configEditingEnabled ?? this.configEditingEnabled,
       vkTurnProxySectionVisible:
           vkTurnProxySectionVisible ?? this.vkTurnProxySectionVisible,
-      hideXhttpNodes: hideXhttpNodes ?? this.hideXhttpNodes,
+      xhttpHiddenGroupIds: xhttpHiddenGroupIds ?? this.xhttpHiddenGroupIds,
+      accountOwnedGroupIds:
+          accountOwnedGroupIds ?? this.accountOwnedGroupIds,
       vkTurnProxyUnlocked:
           vkTurnProxyUnlocked ?? this.vkTurnProxyUnlocked,
       pingNodeEnabled: pingNodeEnabled ?? this.pingNodeEnabled,
@@ -165,7 +173,8 @@ class ServerListLoaded extends ServerListState {
         lastRecommendedServerId,
         configEditingEnabled,
         vkTurnProxySectionVisible,
-        hideXhttpNodes,
+        xhttpHiddenGroupIds,
+        accountOwnedGroupIds,
         vkTurnProxyUnlocked,
         pingNodeEnabled,
       ];

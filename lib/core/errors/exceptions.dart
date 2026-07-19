@@ -37,3 +37,31 @@ class SubscriptionException implements Exception {
   @override
   String toString() => 'SubscriptionException: $message';
 }
+
+/// Network / server failure talking to the account backend.
+class AccountApiException implements Exception {
+  final String message;
+  final int? statusCode;
+  const AccountApiException(this.message, {this.statusCode});
+
+  @override
+  String toString() => 'AccountApiException($statusCode): $message';
+}
+
+/// The device secret is unknown or invalid (HTTP 401) — the local secret must
+/// be discarded and the device re-initialised.
+class DeviceUnauthorizedException implements Exception {
+  const DeviceUnauthorizedException();
+
+  @override
+  String toString() => 'DeviceUnauthorizedException';
+}
+
+/// The device is not linked to an account and has no purchases (HTTP 409 on
+/// `/account`) — the caller should present the link screen.
+class DeviceNotLinkedException implements Exception {
+  const DeviceNotLinkedException();
+
+  @override
+  String toString() => 'DeviceNotLinkedException';
+}

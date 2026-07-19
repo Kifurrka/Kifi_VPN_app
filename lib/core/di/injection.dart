@@ -13,6 +13,7 @@ import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
 import 'package:vless_vpn_app/core/services/tspu_forensic_service.dart';
 import 'package:vless_vpn_app/core/services/tspu_verdict_compiler.dart';
 import 'package:vless_vpn_app/core/services/vk_turn_calibration_service.dart';
+import 'package:vless_vpn_app/core/services/secure_storage_service.dart';
 import 'package:vless_vpn_app/core/services/vpn_command_gateway.dart';
 import 'package:vless_vpn_app/core/services/vk_turn_proxy_access_service.dart';
 import 'package:vless_vpn_app/core/utils/vk_turn_proxy_subscription_importer.dart';
@@ -23,14 +24,17 @@ import 'package:vless_vpn_app/core/utils/trojan_parser.dart';
 import 'package:vless_vpn_app/core/utils/tuic_parser.dart';
 import 'package:vless_vpn_app/core/utils/vless_parser.dart';
 import 'package:vless_vpn_app/core/utils/vmess_parser.dart';
+import 'package:vless_vpn_app/data/datasources/account_remote_datasource.dart';
 import 'package:vless_vpn_app/data/datasources/installed_apps_datasource.dart';
 import 'package:vless_vpn_app/data/datasources/server_local_datasource.dart';
 import 'package:vless_vpn_app/data/datasources/singbox_platform_datasource.dart';
 import 'package:vless_vpn_app/data/datasources/singbox_platform_datasource_desktop.dart';
 import 'package:vless_vpn_app/data/models/server_model.dart';
+import 'package:vless_vpn_app/data/repositories/account_repository_impl.dart';
 import 'package:vless_vpn_app/data/repositories/ephemeral_proxy_repository_impl.dart';
 import 'package:vless_vpn_app/data/repositories/server_repository_impl.dart';
 import 'package:vless_vpn_app/data/repositories/vpn_repository_impl.dart';
+import 'package:vless_vpn_app/domain/repositories/account_repository.dart';
 import 'package:vless_vpn_app/domain/repositories/ephemeral_proxy_repository.dart';
 import 'package:vless_vpn_app/domain/repositories/server_repository.dart';
 import 'package:vless_vpn_app/domain/repositories/vpn_repository.dart';
@@ -52,6 +56,7 @@ import 'package:vless_vpn_app/domain/usecases/reload_vpn.dart';
 import 'package:vless_vpn_app/domain/usecases/set_split_tunnel_config.dart';
 import 'package:vless_vpn_app/domain/usecases/update_server.dart';
 import 'package:vless_vpn_app/domain/usecases/update_subscription.dart';
+import 'package:vless_vpn_app/presentation/blocs/account/account_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
@@ -135,6 +140,18 @@ Future<void> initDependencies() async {
   );
   sl.registerLazySingleton<EphemeralProxyRepository>(
     () => EphemeralProxyRepositoryImpl(sl<SingBoxPlatformDatasource>()),
+  );
+
+  // Account backend
+  sl.registerLazySingleton<SecureStorageService>(() => SecureStorageService());
+  sl.registerLazySingleton<AccountRemoteDatasource>(
+    () => AccountRemoteDatasource(secureStorage: sl<SecureStorageService>()),
+  );
+  sl.registerLazySingleton<AccountRepository>(
+    () => AccountRepositoryImpl(
+      sl<AccountRemoteDatasource>(),
+      sl<SecureStorageService>(),
+    ),
   );
   sl.registerLazySingleton<ServerLatencyTester>(
     () => ServerLatencyTester(
@@ -229,6 +246,8 @@ Future<void> initDependencies() async {
       serverRepository: sl<ServerRepository>(),
     ),
   );
+
+  sl.registerFactory(() => AccountCubit(sl<AccountRepository>()));
 
   sl.registerLazySingleton<LocaleCubit>(() => LocaleCubit());
 }

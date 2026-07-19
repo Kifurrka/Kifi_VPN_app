@@ -10,4 +10,6 @@ class RouteConstants {
   static const String tspuAudit = '/tspu-audit';
   static const String vkTurnCalibration = '/vk-turn-calibration';
   static const String serverInspector = '/servers/inspect';
+  static const String account = '/account';
+  static const String accountStore = '/account/store';
 }

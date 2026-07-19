@@ -146,7 +146,7 @@ class AppConstants {
   static const String devSettingsVkTurnSectionVisibleKey =
       'dev_vk_turn_section_visible';
   static const String devSettingsVkTurnUnlockedKey = 'dev_vk_turn_unlocked';
-  static const String devSettingsHideXhttpNodesKey = 'dev_hide_xhttp_nodes';
+  static const String devSettingsXhttpHiddenGroupsKey = 'dev_xhttp_hidden_groups';
 
   /// Deep link host/path for VK TURN unlock stub (`vpnapp://unlock/vk-turn`).
   static const String vkTurnProxyUnlockDeepLinkHost = 'unlock';
@@ -161,6 +161,9 @@ class AppConstants {
   static const String pingCacheTargetNameKey = 'ping_cache_target_name';
   static const String lastRecommendedServerIdKey = 'last_recommended_server_id';
 
+  /// Subscription group ids owned by the linked account (non-deletable).
+  static const String accountOwnedGroupIdsKey = 'account_owned_group_ids';
+
   // TSPU network audit settings
   static const String tspuAuditRuvdsIpKey = 'tspu_audit_ruvds_ip';
   static const String tspuAuditForeignIpKey = 'tspu_audit_foreign_ip';
@@ -174,4 +177,14 @@ class AppConstants {
 
   /// sing-box urltest group tag for batch latency probes.
   static const String urlTestGroupTag = 'latency-test';
+
+  // Account backend
+  static const String accountApiBaseUrl = 'https://tgapp.k1f1.xyz/api';
+  static const Duration accountApiTimeout = Duration(seconds: 20);
+
+  /// How often to poll `GET /device/status` while waiting for the link.
+  static const Duration deviceLinkPollInterval = Duration(seconds: 2);
+
+  /// Give up polling for a device link after this long.
+  static const Duration deviceLinkPollTimeout = Duration(minutes: 5);
 }

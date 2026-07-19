@@ -24,11 +24,17 @@ dependencies:
   # Local storage
   hive_flutter: ^1.1.0
 
+  # Secure secret storage (Keystore / Keychain / DPAPI)
+  flutter_secure_storage: ^9.2.2
+
   # Navigation
   go_router: ^13.2.0
 
   # Deep links
   app_links: ^4.0.0
+
+  # Opening external URLs (Telegram deep link for account linking)
+  url_launcher: ^6.3.0
 
   # Foreground service
   flutter_foreground_task: ^6.1.3

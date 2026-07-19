@@ -112,4 +112,12 @@ class ServerRepositoryImpl implements ServerRepository {
   @override
   Future<void> setLastRecommendedServerId(String? id) =>
       _localDatasource.setLastRecommendedServerId(id);
+
+  @override
+  Future<List<String>> getAccountOwnedGroupIds() =>
+      _localDatasource.getAccountOwnedGroupIds();
+
+  @override
+  Future<void> saveAccountOwnedGroupIds(List<String> groupIds) =>
+      _localDatasource.saveAccountOwnedGroupIds(groupIds);
 }

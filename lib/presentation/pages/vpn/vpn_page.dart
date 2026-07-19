@@ -372,6 +372,22 @@ class _VpnHeader extends StatelessWidget {
             ],
           ),
         ),
+        // Account entry — sits left of the config icon.
+        AmbientTapWave(
+          child: IconButton(
+            tooltip: 'Аккаунт',
+            onPressed: () => context.push(
+              RouteConstants.account,
+              extra: context.read<ServerListCubit>(),
+            ),
+            iconSize: 30,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            icon: Icon(
+              Icons.account_circle_outlined,
+              color: colors.textPrimary.withValues(alpha: 0.85),
+            ),
+          ),
+        ),
         // Config entry — a bare icon floating on the light field,
         // sized to mirror the app logo on the left.
         AmbientTapWave(
@@ -749,11 +765,13 @@ class _VpnServerList extends StatelessWidget {
             );
           }
 
-          final visibleServers = state.hideXhttpNodes
+          final visibleServers = state.xhttpHiddenGroupIds.isEmpty
               ? state.servers
-                  .where((s) => !(s.isVless && s.network == 'xhttp'))
-                  .toList()
-              : state.servers;
+              : state.servers
+                  .where((s) => !(s.isVless &&
+                      s.network == 'xhttp' &&
+                      state.xhttpHiddenGroupIds.contains(s.sourceGroup)))
+                  .toList();
           final groups = ServerGrouper.group(
             visibleServers,
             groupOrder: state.subscriptionGroupOrder,
@@ -874,9 +892,16 @@ class _VpnServerList extends StatelessWidget {
                                           .moveSubscriptionGroupToTop(group.id)
                                       : null,
                                   onDelete: () => onDeleteGroup(group),
-                                  hideXhttpNodes: state.hideXhttpNodes,
+                                  canDelete: !state.accountOwnedGroupIds
+                                      .contains(group.id),
+                                  hasXhttpNodes: state.servers.any((s) =>
+                                      s.sourceGroup == group.id &&
+                                      s.isVless &&
+                                      s.network == 'xhttp'),
+                                  hideXhttpNodes: state.xhttpHiddenGroupIds
+                                      .contains(group.id),
                                   onToggleHideXhttp: () =>
-                                      cubit.toggleHideXhttpNodes(),
+                                      cubit.toggleHideXhttpNodes(group.id),
                                   strings: strings,
                                   color: colors.textSecondary,
                                 ),
@@ -970,6 +995,8 @@ class _GroupMenu extends StatelessWidget {
   final VoidCallback? onRefresh;
   final VoidCallback? onMoveToTop;
   final VoidCallback onDelete;
+  final bool canDelete;
+  final bool hasXhttpNodes;
   final bool hideXhttpNodes;
   final VoidCallback onToggleHideXhttp;
   final AppStrings strings;
@@ -980,6 +1007,8 @@ class _GroupMenu extends StatelessWidget {
     required this.onRefresh,
     this.onMoveToTop,
     required this.onDelete,
+    required this.canDelete,
+    required this.hasXhttpNodes,
     required this.hideXhttpNodes,
     required this.onToggleHideXhttp,
     required this.strings,
@@ -998,23 +1027,24 @@ class _GroupMenu extends StatelessWidget {
           if (value == 'delete') onDelete();
         },
         itemBuilder: (context) => [
-          PopupMenuItem(
-            value: 'toggle_xhttp',
-            child: Row(
-              children: [
-                Icon(
-                  hideXhttpNodes
-                      ? Icons.visibility_rounded
-                      : Icons.visibility_off_rounded,
-                  size: 18,
-                ),
-                const SizedBox(width: 10),
-                Text(hideXhttpNodes
-                    ? 'Показать xhttp ноды'
-                    : 'Скрыть xhttp ноды'),
-              ],
+          if (hasXhttpNodes)
+            PopupMenuItem(
+              value: 'toggle_xhttp',
+              child: Row(
+                children: [
+                  Icon(
+                    hideXhttpNodes
+                        ? Icons.visibility_rounded
+                        : Icons.visibility_off_rounded,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(hideXhttpNodes
+                      ? 'Показать xhttp ноды'
+                      : 'Скрыть xhttp ноды'),
+                ],
+              ),
             ),
-          ),
           if (!isDirect && onRefresh != null)
             PopupMenuItem(
               value: 'refresh',
@@ -1037,24 +1067,25 @@ class _GroupMenu extends StatelessWidget {
                 ],
               ),
             ),
-          PopupMenuItem(
-            value: 'delete',
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 18,
-                  color: AppColors.disconnected,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  isDirect
-                      ? strings.deleteDirectLinks
-                      : strings.deleteSubscription,
-                ),
-              ],
+          if (canDelete)
+            PopupMenuItem(
+              value: 'delete',
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 18,
+                    color: AppColors.disconnected,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    isDirect
+                        ? strings.deleteDirectLinks
+                        : strings.deleteSubscription,
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );

@@ -21,8 +21,8 @@ class DevSettings extends Equatable {
   final bool vkTurnProxySectionVisible;
   /// Unlocked via bot deep link; required for full VK TURN panel.
   final bool vkTurnProxyUnlocked;
-  /// When true, VLESS-XHTTP nodes are hidden from the server list.
-  final bool hideXhttpNodes;
+  /// Subscription group ids whose VLESS-XHTTP nodes are hidden from the list.
+  final List<String> xhttpHiddenGroupIds;
 
   const DevSettings({
     this.pingTarget = PingTarget.defaultTarget,
@@ -35,7 +35,7 @@ class DevSettings extends Equatable {
     this.pingNodeEnabled = false,
     this.vkTurnProxySectionVisible = true,
     this.vkTurnProxyUnlocked = false,
-    this.hideXhttpNodes = false,
+    this.xhttpHiddenGroupIds = const [],
   });
 
   static const DevSettings defaults = DevSettings();
@@ -68,7 +68,7 @@ class DevSettings extends Equatable {
     bool? pingNodeEnabled,
     bool? vkTurnProxySectionVisible,
     bool? vkTurnProxyUnlocked,
-    bool? hideXhttpNodes,
+    List<String>? xhttpHiddenGroupIds,
   }) {
     return DevSettings(
       pingTarget: pingTarget ?? this.pingTarget,
@@ -85,7 +85,7 @@ class DevSettings extends Equatable {
           vkTurnProxySectionVisible ?? this.vkTurnProxySectionVisible,
       vkTurnProxyUnlocked:
           vkTurnProxyUnlocked ?? this.vkTurnProxyUnlocked,
-      hideXhttpNodes: hideXhttpNodes ?? this.hideXhttpNodes,
+      xhttpHiddenGroupIds: xhttpHiddenGroupIds ?? this.xhttpHiddenGroupIds,
     );
   }
 
@@ -101,7 +101,7 @@ class DevSettings extends Equatable {
         pingNodeEnabled,
         vkTurnProxySectionVisible,
         vkTurnProxyUnlocked,
-        hideXhttpNodes,
+        xhttpHiddenGroupIds,
       ];
 }
 

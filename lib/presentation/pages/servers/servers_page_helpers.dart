@@ -30,5 +30,6 @@ bool serversBodyBuildWhen(ServerListState previous, ServerListState current) {
       previous.serverSortMode != current.serverSortMode ||
       previous.vkTurnProxySectionVisible != current.vkTurnProxySectionVisible ||
       previous.vkTurnProxyUnlocked != current.vkTurnProxyUnlocked ||
-      previous.hideXhttpNodes != current.hideXhttpNodes;
+      previous.xhttpHiddenGroupIds != current.xhttpHiddenGroupIds ||
+      previous.accountOwnedGroupIds != current.accountOwnedGroupIds;
 }
