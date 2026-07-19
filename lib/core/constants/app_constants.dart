@@ -49,6 +49,10 @@ class AppConstants {
   static const String tunnelMtuKey = 'tunnel_mtu';
 
   static const String vkTurnProxyServerId = '__vk_turn_proxy__';
+
+  /// Hidden source group for temporary bootstrap nodes (never shown in the
+  /// list; used only to reach Telegram/payment before the device is linked).
+  static const String bootstrapGroupId = '__bootstrap__';
   static const String vkTurnProxyListenAddr = '127.0.0.1:9000';
   static const int vkTurnParallelTunnels = 16;
   static const int vkTurnHubListenPorts = 1;

@@ -47,6 +47,30 @@ class DeviceLinkStart extends Equatable {
   List<Object?> get props => [linkCode, deeplink, webFallback, expiresAt];
 }
 
+/// Result of `POST /device/bootstrap` — a temporary subscription that lets an
+/// unlinked device reach Telegram / payment before it has a real account.
+///
+/// [subscriptionContentBase64] is the same base64 format as `/account`
+/// subscriptions (one proxy link per line). It is decoded and connected
+/// silently; the nodes are never shown to the user.
+class DeviceBootstrap extends Equatable {
+  final String subscriptionContentBase64;
+  final DateTime? expiresAt;
+  final int? dataLimitBytes;
+  final String? note;
+
+  const DeviceBootstrap({
+    required this.subscriptionContentBase64,
+    this.expiresAt,
+    this.dataLimitBytes,
+    this.note,
+  });
+
+  @override
+  List<Object?> get props =>
+      [subscriptionContentBase64, expiresAt, dataLimitBytes, note];
+}
+
 /// Result of polling `GET /device/status`.
 class DeviceStatus extends Equatable {
   final String deviceUuid;

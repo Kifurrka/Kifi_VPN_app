@@ -767,13 +767,12 @@ class _VpnServerList extends StatelessWidget {
             );
           }
 
-          final visibleServers = state.xhttpHiddenGroupIds.isEmpty
-              ? state.servers
-              : state.servers
-                  .where((s) => !(s.isVless &&
-                      s.network == 'xhttp' &&
-                      state.xhttpHiddenGroupIds.contains(s.sourceGroup)))
-                  .toList();
+          final visibleServers = state.servers
+              .where((s) => s.sourceGroup != AppConstants.bootstrapGroupId)
+              .where((s) => !(s.isVless &&
+                  s.network == 'xhttp' &&
+                  state.xhttpHiddenGroupIds.contains(s.sourceGroup)))
+              .toList();
           final groups = ServerGrouper.group(
             visibleServers,
             groupOrder: state.subscriptionGroupOrder,

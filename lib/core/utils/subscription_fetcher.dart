@@ -86,6 +86,14 @@ class SubscriptionFetcher {
     }
   }
 
+  /// Parses raw subscription [content] (base64 or plain, one proxy link per
+  /// line) into servers — no network. Used for inline `subscription_content_
+  /// base64` payloads from the account / bootstrap endpoints.
+  SubscriptionParseResult parseContent(String content) {
+    final lines = _decodeSubscription(content.trim());
+    return _parseLines(lines);
+  }
+
   SubscriptionParseResult _parseLines(List<String> lines) {
     final servers = <Server>[];
     var unknownSkipped = 0;

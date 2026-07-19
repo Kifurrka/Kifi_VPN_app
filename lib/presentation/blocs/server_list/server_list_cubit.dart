@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as dev;
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/platform/clipboard_utils.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
 import 'package:vless_vpn_app/core/utils/ping_delay_normalizer.dart';
@@ -12,6 +12,7 @@ import 'package:vless_vpn_app/core/utils/server_latency_tester.dart';
 import 'package:vless_vpn_app/core/utils/subscription_fetcher.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
 import 'package:vless_vpn_app/core/errors/exceptions.dart';
+import 'package:vless_vpn_app/core/utils/app_log.dart';
 import 'package:vless_vpn_app/core/utils/vk_turn_link_parser.dart';
 import 'package:vless_vpn_app/core/utils/vk_turn_proxy_subscription_importer.dart';
 import 'package:vless_vpn_app/domain/entities/account.dart';
@@ -546,6 +547,52 @@ class ServerListCubit extends Cubit<ServerListState> {
 
     await _persistAccountOwnedGroups(owned);
     return owned;
+  }
+
+  /// Parses the bootstrap subscription [base64Content] and stores its nodes in
+  /// the hidden [AppConstants.bootstrapGroupId] group (replacing any previous
+  /// bootstrap nodes). Returns the primary (VLESS) and fallback (Hysteria2)
+  /// server ids to connect, or nulls when absent.
+  Future<({String? primaryId, String? fallbackId})> importBootstrapServers(
+    String base64Content,
+  ) async {
+    await _deleteBootstrapServers();
+
+    final parsed = sl<SubscriptionFetcher>().parseContent(base64Content);
+    String? primaryId;
+    String? fallbackId;
+    for (final server in parsed.servers) {
+      final node = server.copyWith(sourceGroup: AppConstants.bootstrapGroupId);
+      await serverRepository.addServer(node);
+      if (primaryId == null && node.isVless) primaryId = node.id;
+      if (fallbackId == null &&
+          node.protocol == Server.protocolHysteria2) {
+        fallbackId = node.id;
+      }
+    }
+    // Fall back to the first node of any protocol if the expected ones are
+    // missing, so bootstrap still works with an unexpected payload.
+    primaryId ??= parsed.servers.isNotEmpty ? parsed.servers.first.id : null;
+
+    _log('bootstrap import: ${parsed.servers.length} node(s), '
+        'primary=${primaryId != null}, fallback=${fallbackId != null}');
+    await loadServers();
+    return (primaryId: primaryId, fallbackId: fallbackId);
+  }
+
+  /// Removes all hidden bootstrap nodes (after linking, or on cleanup).
+  Future<void> clearBootstrapServers() async {
+    await _deleteBootstrapServers();
+    await loadServers();
+  }
+
+  Future<void> _deleteBootstrapServers() async {
+    final servers = await getServers();
+    for (final s in servers) {
+      if (s.sourceGroup == AppConstants.bootstrapGroupId) {
+        await deleteServer(s.id);
+      }
+    }
   }
 
   /// Returns a VK TURN payload string to import when [url] or the decoded
@@ -1096,5 +1143,5 @@ class ServerListCubit extends Cubit<ServerListState> {
     }
   }
 
-  static void _log(String msg) => dev.log(msg, name: _tag, level: 800);
+  static void _log(String msg) => appLog(_tag, msg);
 }

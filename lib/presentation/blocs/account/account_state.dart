@@ -17,6 +17,15 @@ class AccountLoading extends AccountState {
   const AccountLoading();
 }
 
+/// Bringing up the hidden bootstrap VPN before opening Telegram / payment.
+class AccountBootstrapping extends AccountState {
+  final String message;
+  const AccountBootstrapping([this.message = 'Устанавливаем соединение…']);
+
+  @override
+  List<Object?> get props => [message];
+}
+
 /// Device is initialised but not linked to any account and has no purchases.
 class AccountLinkRequired extends AccountState {
   const AccountLinkRequired();

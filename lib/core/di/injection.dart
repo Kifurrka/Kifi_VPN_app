@@ -13,6 +13,7 @@ import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
 import 'package:vless_vpn_app/core/services/tspu_forensic_service.dart';
 import 'package:vless_vpn_app/core/services/tspu_verdict_compiler.dart';
 import 'package:vless_vpn_app/core/services/vk_turn_calibration_service.dart';
+import 'package:vless_vpn_app/core/services/bootstrap_connector.dart';
 import 'package:vless_vpn_app/core/services/secure_storage_service.dart';
 import 'package:vless_vpn_app/core/services/vpn_command_gateway.dart';
 import 'package:vless_vpn_app/core/services/vk_turn_proxy_access_service.dart';
@@ -151,6 +152,14 @@ Future<void> initDependencies() async {
     () => AccountRepositoryImpl(
       sl<AccountRemoteDatasource>(),
       sl<SecureStorageService>(),
+    ),
+  );
+  sl.registerLazySingleton<BootstrapConnector>(
+    () => BootstrapConnector(
+      connectVpn: sl<ConnectVpn>(),
+      getVpnStatus: sl<GetVpnStatus>(),
+      getSplitTunnelConfig: sl<GetSplitTunnelConfig>(),
+      serverRepository: sl<ServerRepository>(),
     ),
   );
   sl.registerLazySingleton<ServerLatencyTester>(

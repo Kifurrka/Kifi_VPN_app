@@ -1,10 +1,11 @@
-import 'dart:developer' as dev;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
+import 'package:vless_vpn_app/core/di/injection.dart';
+import 'package:vless_vpn_app/core/services/bootstrap_connector.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
+import 'package:vless_vpn_app/core/utils/app_log.dart';
 import 'package:vless_vpn_app/core/utils/external_link_launcher.dart';
 import 'package:vless_vpn_app/domain/entities/account.dart';
 import 'package:vless_vpn_app/presentation/blocs/account/account_cubit.dart';
@@ -56,6 +57,9 @@ class AccountPage extends StatelessWidget {
                 child: CircularProgressIndicator(color: AppColors.primary),
               );
             }
+            if (state is AccountBootstrapping) {
+              return _BusyView(message: state.message);
+            }
             if (state is AccountLinkRequired) {
               return _LinkRequiredView(
                 onLink: () => _startLinking(context),
@@ -93,15 +97,18 @@ class AccountPage extends StatelessWidget {
     final serverList = _readServerList(context);
     if (serverList != null) {
       final subs = state.account.usableSubscriptions;
-      dev.log(
+      appLog(
+        'AccountPage',
         'account loaded: ${state.account.subscriptions.length} sub(s), '
         '${subs.length} usable; '
         'importUrls=${subs.map((s) => s.importUrl).toList()}',
-        name: 'AccountPage',
       );
       if (subs.isNotEmpty) {
         await serverList.importAccountSubscriptions(subs);
       }
+      // Linking succeeded — the temporary bootstrap nodes are no longer needed
+      // (the server also disables them automatically).
+      await serverList.clearBootstrapServers();
     }
     if (context.mounted) {
       context.read<AccountCubit>().markSubscriptionsImported();
@@ -118,7 +125,26 @@ class AccountPage extends StatelessWidget {
 
   Future<void> _startLinking(BuildContext context) async {
     final cubit = context.read<AccountCubit>();
+    final serverList = _readServerList(context);
     final messenger = ScaffoldMessenger.of(context);
+
+    // 1. Bring up the hidden bootstrap VPN so Telegram is reachable.
+    if (serverList != null) {
+      final boot = await cubit.requestBootstrap();
+      if (boot == null) return; // error state already shown
+      final ids = await serverList
+          .importBootstrapServers(boot.subscriptionContentBase64);
+      final connected = await sl<BootstrapConnector>()
+          .connectFirstAvailable([ids.primaryId, ids.fallbackId]);
+      if (!connected) {
+        cubit.reportError(
+          'Не удалось установить соединение. Попробуйте ещё раз.',
+        );
+        return;
+      }
+    }
+
+    // 2. Start the one-time link and open Telegram.
     final link = await cubit.startLinking();
     if (link == null) return;
     final opened = await openExternalWithFallback(
@@ -199,7 +225,7 @@ class _LinkRequiredView extends StatelessWidget {
               child: ElevatedButton.icon(
                 onPressed: onLink,
                 icon: const Icon(Icons.telegram, size: 20),
-                label: const Text('Привязать через Telegram'),
+                label: const Text('Войти через Telegram'),
               ),
             ),
           ],
@@ -588,6 +614,35 @@ class _StatusChip extends StatelessWidget {
       child: Text(
         label,
         style: AppTypography.label('', color: color, size: 10),
+      ),
+    );
+  }
+}
+
+class _BusyView extends StatelessWidget {
+  final String message;
+
+  const _BusyView({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: AppColors.primary),
+            const SizedBox(height: 24),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: AppTypography.heading('',
+                  color: colors.textPrimary, size: 16),
+            ),
+          ],
+        ),
       ),
     );
   }

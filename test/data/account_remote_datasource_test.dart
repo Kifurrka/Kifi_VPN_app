@@ -13,11 +13,9 @@ class _MockSecureStorage extends Mock implements SecureStorageService {}
 
 /// Canned-response adapter that records the last request for assertions.
 class _FakeAdapter implements HttpClientAdapter {
-  int status;
+  int status = 200;
   Object? body;
   RequestOptions? lastRequest;
-
-  _FakeAdapter({this.status = 200, this.body});
 
   @override
   Future<ResponseBody> fetch(
@@ -155,6 +153,44 @@ void main() {
     expect(sub.isUnlimitedData, isTrue);
     expect(sub.usedTrafficBytes, 1024);
     expect(sub.importUrl, 'https://sub.example/abc');
+  });
+
+  test('bootstrap parses content and metadata', () async {
+    adapter
+      ..status = 200
+      ..body = {
+        'subscription_content_base64': 'dmxlc3M6Ly9ib290c3RyYXA=',
+        'expires_at': '2030-01-01T00:00:00Z',
+        'data_limit_bytes': 1073741824,
+        'note': 'temp',
+      };
+
+    final boot = await ds.bootstrap();
+
+    expect(boot.subscriptionContentBase64, 'dmxlc3M6Ly9ib290c3RyYXA=');
+    expect(boot.dataLimitBytes, 1073741824);
+    expect(boot.note, 'temp');
+    expect(adapter.lastRequest!.headers['Authorization'], 'Bearer sk_test_123');
+  });
+
+  test('bootstrap maps 429 to BootstrapLimitException', () async {
+    adapter
+      ..status = 429
+      ..body = {'error': 'limit'};
+    await expectLater(
+      ds.bootstrap(),
+      throwsA(isA<BootstrapLimitException>()),
+    );
+  });
+
+  test('bootstrap maps 502 to BootstrapUnavailableException', () async {
+    adapter
+      ..status = 502
+      ..body = {'error': 'marzban down'};
+    await expectLater(
+      ds.bootstrap(),
+      throwsA(isA<BootstrapUnavailableException>()),
+    );
   });
 
   test('startLink parses the deep link payload', () async {

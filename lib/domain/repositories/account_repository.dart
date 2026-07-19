@@ -12,6 +12,11 @@ abstract class AccountRepository {
   /// Begins a one-time Telegram link and returns the deep link to open.
   Future<DeviceLinkStart> startLink();
 
+  /// Requests a temporary bootstrap subscription for an unlinked device.
+  /// Throws [BootstrapLimitException] (429) or [BootstrapUnavailableException]
+  /// (502).
+  Future<DeviceBootstrap> bootstrap();
+
   /// Current link/account status for this device.
   Future<DeviceStatus> getStatus();
 

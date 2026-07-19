@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:developer' as dev;
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
+import 'package:vless_vpn_app/core/utils/app_log.dart';
 import 'package:vless_vpn_app/core/errors/exceptions.dart';
 import 'package:vless_vpn_app/domain/entities/account.dart';
 import 'package:vless_vpn_app/domain/entities/device_link.dart';
@@ -42,6 +42,41 @@ class AccountCubit extends Cubit<AccountState> {
       emit(AccountError(e.toString()));
     }
   }
+
+  /// Requests a temporary bootstrap subscription and emits
+  /// [AccountBootstrapping] while the caller brings up the hidden VPN.
+  /// Returns null (and emits an error state) on failure.
+  Future<DeviceBootstrap?> requestBootstrap() async {
+    emit(const AccountBootstrapping());
+    try {
+      await _repository.ensureDeviceInitialized();
+      return await _repository.bootstrap();
+    } on BootstrapLimitException {
+      emit(const AccountError(
+        'Лимит бесплатного доступа исчерпан. Привяжите аккаунт или купите '
+        'подписку.',
+      ));
+      return null;
+    } on BootstrapUnavailableException {
+      emit(const AccountError(
+        'Сервер временно недоступен. Попробуйте ещё раз.',
+      ));
+      return null;
+    } on DeviceUnauthorizedException {
+      emit(const AccountLinkRequired());
+      return null;
+    } on AccountApiException catch (e) {
+      emit(AccountError(e.message));
+      return null;
+    } catch (e) {
+      _log('requestBootstrap failed: $e');
+      emit(AccountError(e.toString()));
+      return null;
+    }
+  }
+
+  /// Surfaces a user-facing failure (e.g. bootstrap connect failed).
+  void reportError(String message) => emit(AccountError(message));
 
   /// Starts a one-time Telegram link and begins polling for completion.
   /// Returns the [DeviceLinkStart] so the caller can open the deep link.
@@ -131,7 +166,7 @@ class AccountCubit extends Cubit<AccountState> {
     }
   }
 
-  void _log(String message) => dev.log(message, name: _tag);
+  void _log(String message) => appLog(_tag, message);
 
   @override
   Future<void> close() {

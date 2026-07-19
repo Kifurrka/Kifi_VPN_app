@@ -65,3 +65,21 @@ class DeviceNotLinkedException implements Exception {
   @override
   String toString() => 'DeviceNotLinkedException';
 }
+
+/// Bootstrap re-issue limit exhausted (HTTP 429 on `/device/bootstrap`) —
+/// prompt the user to link or buy a subscription instead.
+class BootstrapLimitException implements Exception {
+  const BootstrapLimitException();
+
+  @override
+  String toString() => 'BootstrapLimitException';
+}
+
+/// The upstream panel (Marzban) is temporarily unavailable (HTTP 502 on
+/// `/device/bootstrap`) — the caller may retry.
+class BootstrapUnavailableException implements Exception {
+  const BootstrapUnavailableException();
+
+  @override
+  String toString() => 'BootstrapUnavailableException';
+}
