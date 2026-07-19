@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
 import 'package:vless_vpn_app/presentation/blocs/account/account_cubit.dart';
@@ -61,26 +62,28 @@ final GoRouter appRouter = GoRouter(
       path: RouteConstants.vkTurnCalibration,
       builder: (context, state) => const VkTurnCalibrationPage(),
     ),
-    GoRoute(
-      path: RouteConstants.account,
-      builder: (context, state) {
-        final serverListCubit = state.extra;
-        return MultiBlocProvider(
-          providers: [
-            if (serverListCubit is ServerListCubit)
-              BlocProvider.value(value: serverListCubit),
-            BlocProvider<AccountCubit>(
-              create: (_) => sl<AccountCubit>()..load(),
-            ),
-          ],
-          child: const AccountPage(),
-        );
-      },
-    ),
-    GoRoute(
-      path: RouteConstants.accountStore,
-      builder: (context, state) => const AccountStorePage(),
-    ),
+    if (AppConstants.accountEnabled) ...[
+      GoRoute(
+        path: RouteConstants.account,
+        builder: (context, state) {
+          final serverListCubit = state.extra;
+          return MultiBlocProvider(
+            providers: [
+              if (serverListCubit is ServerListCubit)
+                BlocProvider.value(value: serverListCubit),
+              BlocProvider<AccountCubit>(
+                create: (_) => sl<AccountCubit>()..load(),
+              ),
+            ],
+            child: const AccountPage(),
+          );
+        },
+      ),
+      GoRoute(
+        path: RouteConstants.accountStore,
+        builder: (context, state) => const AccountStorePage(),
+      ),
+    ],
     GoRoute(
       path: RouteConstants.serverInspector,
       builder: (context, state) {

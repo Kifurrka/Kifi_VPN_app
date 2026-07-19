@@ -372,22 +372,24 @@ class _VpnHeader extends StatelessWidget {
             ],
           ),
         ),
-        // Account entry — sits left of the config icon.
-        AmbientTapWave(
-          child: IconButton(
-            tooltip: 'Аккаунт',
-            onPressed: () => context.push(
-              RouteConstants.account,
-              extra: context.read<ServerListCubit>(),
-            ),
-            iconSize: 30,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            icon: Icon(
-              Icons.account_circle_outlined,
-              color: colors.textPrimary.withValues(alpha: 0.85),
+        // Account entry — sits left of the config icon. Hidden in the plain
+        // client build (ACCOUNT_ENABLED=false).
+        if (AppConstants.accountEnabled)
+          AmbientTapWave(
+            child: IconButton(
+              tooltip: 'Аккаунт',
+              onPressed: () => context.push(
+                RouteConstants.account,
+                extra: context.read<ServerListCubit>(),
+              ),
+              iconSize: 30,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              icon: Icon(
+                Icons.account_circle_outlined,
+                color: colors.textPrimary.withValues(alpha: 0.85),
+              ),
             ),
           ),
-        ),
         // Config entry — a bare icon floating on the light field,
         // sized to mirror the app logo on the left.
         AmbientTapWave(

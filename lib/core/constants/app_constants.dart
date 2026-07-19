@@ -1,6 +1,12 @@
 class AppConstants {
   AppConstants._();
 
+  /// Build-time flavor switch. Pass `--dart-define=ACCOUNT_ENABLED=false`
+  /// to produce a plain VPN client with no account / login / payment UI.
+  /// Defaults to true (full build).
+  static const bool accountEnabled =
+      bool.fromEnvironment('ACCOUNT_ENABLED', defaultValue: true);
+
   static const String appName = 'KIFI VPN';
   static const String deepLinkScheme = 'vpnapp';
   static const String deepLinkHost = 'add';
