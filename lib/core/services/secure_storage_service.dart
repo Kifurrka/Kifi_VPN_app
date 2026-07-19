@@ -13,6 +13,12 @@ class SecureStorageService {
       : _storage = storage ??
             const FlutterSecureStorage(
               aOptions: AndroidOptions(encryptedSharedPreferences: true),
+              // The macOS app is ad-hoc signed (no Team ID) for AltStore-style
+              // distribution, so the entitlement-gated data-protection Keychain
+              // fails with errSecMissingEntitlement (-34018).  Fall back to the
+              // legacy file-based login Keychain, which a non-sandboxed app can
+              // use without keychain-access-groups entitlements.
+              mOptions: MacOsOptions(useDataProtectionKeyChain: false),
             );
 
   Future<String?> readDeviceSecret() => _storage.read(key: _deviceSecretKey);

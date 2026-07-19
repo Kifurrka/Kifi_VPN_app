@@ -106,27 +106,19 @@ class CoreInterfaceHelper extends CoreInterface {
     return false;
   }
 
-  /// Reads [_pidFile] and force-kills the process if it still exists, so that
-  /// a crashed or leftover helper never blocks port 17078 on the next launch.
+  /// Clears a stale [_pidFile] left by a crashed/previous helper.
   ///
-  /// Uses SIGKILL (force=true) to guarantee the process exits even if it is
-  /// unresponsive.  The Swift plugin also runs `killall -9 HiddifyCoreHelper`
-  /// as a belt-and-suspenders fallback for cases where the PID file is absent.
+  /// We deliberately do NOT kill the old process here: doing so needs admin
+  /// privileges (the helper runs as root) and would pop a second password
+  /// dialog.  Instead, the privileged launch command itself starts with
+  /// `killall -9 HiddifyCoreHelper`, which frees port 17078 under the *same*
+  /// single admin prompt.  Leftover root helpers also self-exit once their
+  /// parent app is gone (they watch its PID), so this is just bookkeeping.
   Future<void> _killStaleHelper() async {
     try {
-      final pidStr = await File(_pidFile).readAsString();
-      final pid = int.tryParse(pidStr.trim());
-      if (pid == null) return;
-      // Check if the process is still alive (signal 0 = existence check).
-      final result = await Process.run('kill', ['-0', '$pid']);
-      if (result.exitCode == 0) {
-        dev.log('Force-killing stale helper PID $pid', name: _tag);
-        // Root process → need admin privileges; force=true sends SIGKILL.
-        await MacosDesktop.stopCoreHelper(pid: pid, force: true);
-      }
       await File(_pidFile).delete();
     } catch (_) {
-      // No PID file or process already gone — nothing to do.
+      // No PID file — nothing to do.
     }
   }
 }

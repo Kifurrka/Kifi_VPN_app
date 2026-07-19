@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -169,12 +170,18 @@ class _Ripple {
 }
 
 class _AmbientBackgroundState extends State<AmbientBackground>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const _rippleDuration = Duration(milliseconds: 2100);
+  // The blobs breathe over 14–36 s, so 30 fps is visually identical to the
+  // display's 120 Hz while cutting the full-screen repaint cost ~4×.
+  static const _frameInterval = Duration(milliseconds: 33);
+  static const _breathPeriodMs = 14000;
+  static const _driftPeriodMs = 36000;
 
-  late final AnimationController _breath;
+  final Stopwatch _clock = Stopwatch();
+  Timer? _frameTimer;
+  final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
   late final AnimationController _shift;
-  late final AnimationController _drift;
   AmbientRippleController? _ownController;
   late List<Color> _fromPalette;
   late List<Color> _toPalette;
@@ -187,15 +194,9 @@ class _AmbientBackgroundState extends State<AmbientBackground>
   @override
   void initState() {
     super.initState();
-    _breath = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 14),
-    )..repeat();
-    // Slow self-shifting hue drift — the sky lives on its own.
-    _drift = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 36),
-    )..repeat();
+    WidgetsBinding.instance.addObserver(this);
+    _clock.start();
+    _frameTimer = Timer.periodic(_frameInterval, (_) => _frameTick.value++);
     _shift = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -204,6 +205,19 @@ class _AmbientBackgroundState extends State<AmbientBackground>
     _fromPalette = ambientPaletteFor(widget.status);
     _toPalette = _fromPalette;
     _effectiveController.addListener(_onRipple);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Stop repainting entirely while backgrounded — no wasted CPU.
+    if (state == AppLifecycleState.resumed) {
+      if (!_clock.isRunning) _clock.start();
+      _frameTimer ??= Timer.periodic(_frameInterval, (_) => _frameTick.value++);
+    } else {
+      _frameTimer?.cancel();
+      _frameTimer = null;
+      _clock.stop();
+    }
   }
 
   @override
@@ -240,7 +254,7 @@ class _AmbientBackgroundState extends State<AmbientBackground>
       _ripples.add(_Ripple(
         origin: local,
         color: controller.color ?? _currentPalette().first,
-        startedAt: _breath.lastElapsedDuration ?? Duration.zero,
+        startedAt: _clock.elapsed,
         strength: controller.strength,
       ));
     });
@@ -248,11 +262,12 @@ class _AmbientBackgroundState extends State<AmbientBackground>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _frameTimer?.cancel();
+    _frameTick.dispose();
     (widget.rippleController ?? _ownController)?.removeListener(_onRipple);
     _ownController?.dispose();
-    _breath.dispose();
     _shift.dispose();
-    _drift.dispose();
     super.dispose();
   }
 
@@ -267,17 +282,22 @@ class _AmbientBackgroundState extends State<AmbientBackground>
         children: [
           RepaintBoundary(
             child: AnimatedBuilder(
-              animation: Listenable.merge([_breath, _shift, _drift]),
+              animation: Listenable.merge([_frameTick, _shift]),
               builder: (context, _) {
-                final now = _breath.lastElapsedDuration ?? Duration.zero;
+                final now = _clock.elapsed;
+                final elapsedMs = now.inMilliseconds;
+                final breathValue = (elapsedMs % _breathPeriodMs) /
+                    _breathPeriodMs;
+                final driftValue = (elapsedMs % _driftPeriodMs) /
+                    _driftPeriodMs;
                 _ripples.removeWhere(
                   (r) => now - r.startedAt > _rippleDuration,
                 );
                 return CustomPaint(
                   key: _paintKey,
                   painter: _AmbientPainter(
-                    breath: _breath.value,
-                    drift: _drift.value,
+                    breath: breathValue,
+                    drift: driftValue,
                     palette: _currentPalette(),
                     isDark: isDark,
                     ripples: [

@@ -41,4 +41,16 @@ if [[ ! -f "$BIN_DIR/hiddify-core.dll" ]]; then
   exit 1
 fi
 
+# wintun.dll is required at runtime for the Windows TUN adapter but is NOT
+# shipped in the hiddify-core release tarball, so fetch it from wintun.net.
+if [[ ! -f "$BIN_DIR/wintun.dll" ]]; then
+  WINTUN_VERSION="${WINTUN_VERSION:-0.14.1}"
+  echo "Downloading wintun ${WINTUN_VERSION}..."
+  curl -fsSL "https://www.wintun.net/builds/wintun-${WINTUN_VERSION}.zip" \
+    -o "$TMP_DIR/wintun.zip"
+  unzip -o "$TMP_DIR/wintun.zip" -d "$TMP_DIR/wintun-extract" >/dev/null
+  cp "$TMP_DIR/wintun-extract/wintun/bin/amd64/wintun.dll" "$BIN_DIR/wintun.dll"
+  echo "Installed wintun.dll (amd64)"
+fi
+
 echo "Windows native libs ready in $BIN_DIR"

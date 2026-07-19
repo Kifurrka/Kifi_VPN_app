@@ -909,32 +909,55 @@ class _VpnServerList extends StatelessWidget {
                               ],
                             ),
                           ),
-                          if (isExpanded)
-                            ...group.servers.map((server) {
-                              final isSelected = vpnSession.sessionActive &&
-                                  server.id == vpnSession.currentServerId;
+                          // Smooth height animation on expand/collapse.
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.topCenter,
+                            child: !isExpanded
+                                ? const SizedBox(width: double.infinity)
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      ...group.servers.map((server) {
+                                        final isSelected =
+                                            vpnSession.sessionActive &&
+                                                server.id ==
+                                                    vpnSession.currentServerId;
 
-                              return Listener(
-                                behavior: HitTestBehavior.translucent,
-                                onPointerDown: (event) =>
-                                    onTilePointerDown(event.position),
-                                child: ServerTile(
-                                  server: server,
-                                  isSelected: isSelected,
-                                  pingTarget: state.pingTarget,
-                                  pingThresholds: state.pingThresholds,
-                                  holdEnabled: state.configEditingEnabled,
-                                  onHoldTriggered: state.configEditingEnabled
-                                      ? () => context.push(
-                                            RouteConstants.serverInspector,
-                                            extra: server,
-                                          )
-                                      : null,
-                                  onTap: () => unawaited(onServerTap(server)),
-                                  onDelete: () => onDeleteServer(server),
-                                ),
-                              );
-                            }),
+                                        return Listener(
+                                          behavior:
+                                              HitTestBehavior.translucent,
+                                          onPointerDown: (event) =>
+                                              onTilePointerDown(
+                                                  event.position),
+                                          child: ServerTile(
+                                            server: server,
+                                            isSelected: isSelected,
+                                            pingTarget: state.pingTarget,
+                                            pingThresholds:
+                                                state.pingThresholds,
+                                            holdEnabled:
+                                                state.configEditingEnabled,
+                                            onHoldTriggered: state
+                                                    .configEditingEnabled
+                                                ? () => context.push(
+                                                      RouteConstants
+                                                          .serverInspector,
+                                                      extra: server,
+                                                    )
+                                                : null,
+                                            onTap: () => unawaited(
+                                                onServerTap(server)),
+                                            onDelete: () =>
+                                                onDeleteServer(server),
+                                          ),
+                                        );
+                                      }),
+                                    ],
+                                  ),
+                          ),
                         ],
                       ),
                     );

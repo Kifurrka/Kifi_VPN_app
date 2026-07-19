@@ -26,25 +26,46 @@ class HiddifyCoreService {
   CoreDirectories? _directories;
   bool _initialized = false;
 
+  /// In-flight initialization, shared by all concurrent callers.
+  ///
+  /// `_core.setup()` blocks for several seconds on macOS (the admin-password
+  /// dialog).  Without this guard every concurrent caller that arrives while
+  /// the dialog is open sees `_initialized == false` and launches ITS OWN
+  /// helper — which is why the app used to pop several password prompts at
+  /// startup (tray controller + status/traffic stream listeners + health
+  /// monitor all call [ensureInitialized] at once).  Memoizing the future
+  /// collapses them into a single setup() → a single prompt.
+  Future<void>? _initFuture;
+
   CoreClient get client => _core.bgClient;
 
-  Future<void> ensureInitialized({bool debug = false}) async {
-    if (_initialized) return;
+  Future<void> ensureInitialized({bool debug = false}) {
+    if (_initialized) return Future.value();
+    return _initFuture ??= _initialize(debug: debug);
+  }
 
-    _directories = await CoreDirectories.create();
-    final dirs = _directories!;
-    final err = await _core.setup(
-      dirs.baseDir.path,
-      dirs.workingDir.path,
-      dirs.tempDir.path,
-      debug,
-    );
-    if (err.isNotEmpty) {
-      throw StateError('Hiddify core setup failed: $err');
+  Future<void> _initialize({required bool debug}) async {
+    try {
+      _directories = await CoreDirectories.create();
+      final dirs = _directories!;
+      final err = await _core.setup(
+        dirs.baseDir.path,
+        dirs.workingDir.path,
+        dirs.tempDir.path,
+        debug,
+      );
+      if (err.isNotEmpty) {
+        throw StateError('Hiddify core setup failed: $err');
+      }
+
+      _initialized = true;
+      dev.log('Hiddify core initialized', name: _tag);
+    } catch (_) {
+      // Allow a later call to retry after a transient failure (e.g. the user
+      // dismissed the password dialog).
+      _initFuture = null;
+      rethrow;
     }
-
-    _initialized = true;
-    dev.log('Hiddify core initialized', name: _tag);
   }
 
   StartRequest _buildStartRequest(String config, {required bool delayStart}) {
@@ -76,7 +97,12 @@ class HiddifyCoreService {
     } on GrpcError catch (e) {
       if (e.code != StatusCode.unknown) rethrow;
     }
-    await _core.stop();
+    // NOTE: do NOT tear down the core here (`_core.stop()`).  The gRPC `stop`
+    // above already stops the sing-box tunnel; the core/helper stays alive and
+    // warm so the next connect reuses it.  On macOS killing the privileged
+    // helper on every disconnect forced a re-launch (another admin-password
+    // prompt) and left the gRPC channel pointing at a dead port on reconnect.
+    // The helper is torn down only on app quit (it self-exits when we quit).
   }
 
   Stream<String> watchStatus() async* {

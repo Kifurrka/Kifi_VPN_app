@@ -43,28 +43,32 @@ public class MacosDesktopPlugin: NSObject, FlutterPlugin {
       return
     }
 
-    let pidFile = "/tmp/kifi_helper.pid"
     let logFile = "/tmp/kifi_core_helper.log"
 
-    // Build a shell command that:
-    //   1. Kills any leftover HiddifyCoreHelper instances (by name and by PID
-    //      file) so port 17078 is guaranteed to be free before we start.
-    //   2. Launches the helper in the background.
-    //   3. Writes its PID to /tmp/kifi_helper.pid for lifecycle management.
+    // The helper daemonizes itself (fork+setsid) and writes its own PID to
+    // /tmp/kifi_helper.pid, so we neither background it with `&`/nohup nor
+    // capture `$!` here — doing so under `with administrator privileges` is
+    // exactly what used to kill the process when the privileged session ended.
+    // We pass our own PID as the last argument so the helper self-exits when
+    // this app quits (no admin re-prompt needed to stop a root-owned process).
+    let parentPid = ProcessInfo.processInfo.processIdentifier
     let helperArgs = [
       shellQuote(baseDir),
       shellQuote(workingDir),
       shellQuote(tempDir),
       debug ? "1" : "0",
+      "\(parentPid)",
     ].joined(separator: " ")
 
     // Fallback cleanup: kill any surviving HiddifyCoreHelper process by name.
     // This handles crash-restart scenarios where the PID file is stale or absent.
     let cleanupCmd = "killall -9 HiddifyCoreHelper 2>/dev/null; true"
 
+    // The helper forks and its foreground parent exits immediately, so this
+    // `do shell script` returns as soon as the daemon is detached.
     let shellCmd =
       "\(cleanupCmd); " +
-      "nohup \(shellQuote(helperPath)) \(helperArgs) >> \(shellQuote(logFile)) 2>&1 < /dev/null & echo $! > \(shellQuote(pidFile))"
+      "\(shellQuote(helperPath)) \(helperArgs) >> \(shellQuote(logFile)) 2>&1 < /dev/null"
 
     let appleScript =
       "do shell script \(appleScriptQuote(shellCmd)) with administrator privileges"

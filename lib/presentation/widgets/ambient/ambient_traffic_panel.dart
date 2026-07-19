@@ -60,7 +60,10 @@ class _AmbientTrafficPanelState extends State<AmbientTrafficPanel>
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
-    )..repeat();
+    );
+    // Only animate the flowing thread while live traffic is shown; a frozen
+    // thread when disconnected avoids a permanent full-speed repaint.
+    if (widget.showLiveTraffic) _pulse.repeat();
   }
 
   @override
@@ -70,9 +73,11 @@ class _AmbientTrafficPanelState extends State<AmbientTrafficPanel>
       if (oldWidget.showLiveTraffic) {
         _downSamples.clear();
         _upSamples.clear();
+        _pulse.stop();
       }
       return;
     }
+    if (!_pulse.isAnimating) _pulse.repeat();
     if (oldWidget.downloadBytesPerSec != widget.downloadBytesPerSec ||
         oldWidget.uploadBytesPerSec != widget.uploadBytesPerSec) {
       _push(_downSamples, widget.downloadBytesPerSec.toDouble());
