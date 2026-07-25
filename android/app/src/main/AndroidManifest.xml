@@ -28,7 +28,7 @@
 
     <application
         android:label="KIFI VPN"
-        android:name="${applicationName}"
+        android:name=".KifiApplication"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false"
@@ -57,14 +57,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Deep Links from Telegram bot: vpnapp://add?link=vless://... -->
+            <!-- Deep Links from Telegram bot: kifivpn://add?link=vless://...
+                 `vpnapp` is the pre-rename scheme, kept for links already
+                 distributed by the bot before the kifivpn rename. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
+                    android:scheme="kifivpn"
+                    android:host="add" />
+                <data
+                    android:scheme="kifivpn"
+                    android:host="unlock" />
+                <data
                     android:scheme="vpnapp"
                     android:host="add" />
+                <data
+                    android:scheme="vpnapp"
+                    android:host="unlock" />
+                <!-- Yandex OAuth redirect: kifivpn://oauth-callback?code=...
+                     (kifivpn-only — this host never existed under vpnapp). -->
+                <data
+                    android:scheme="kifivpn"
+                    android:host="oauth-callback" />
             </intent-filter>
 
             <!-- Handle vless:// links directly -->

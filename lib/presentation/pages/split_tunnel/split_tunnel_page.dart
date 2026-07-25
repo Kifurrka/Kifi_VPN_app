@@ -14,7 +14,12 @@ import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit
 import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 
 class SplitTunnelPage extends StatefulWidget {
-  const SplitTunnelPage({super.key});
+  /// When set (embedded inline inside the Settings morph panel), collapses
+  /// back to the settings list instead of navigating away, and replaces
+  /// the back arrow with a close (X) action in the same app-bar row.
+  final VoidCallback? onClose;
+
+  const SplitTunnelPage({super.key, this.onClose});
 
   @override
   State<SplitTunnelPage> createState() => _SplitTunnelPageState();
@@ -74,7 +79,7 @@ class _SplitTunnelPageState extends State<SplitTunnelPage> {
         appBar: AppBar(
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.go(RouteConstants.settings),
+            onPressed: widget.onClose ?? () => context.go(RouteConstants.settings),
           ),
           title: Text(
             strings.splitTitle,

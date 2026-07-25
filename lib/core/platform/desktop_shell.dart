@@ -144,20 +144,15 @@ class DesktopTrayController with TrayListener {
 
   @override
   void onTrayIconMouseDown() {
-    // Left click → quick-action context menu (Connect/Disconnect/Show/Quit).
-    if (Platform.isMacOS) {
-      trayManager.popUpContextMenu();
-      return;
-    }
-
-    windowManager.show();
-    windowManager.focus();
+    // Left click → open the app itself as a native popover under the menu bar
+    // (standard menu-bar-app behaviour).
+    unawaited(showMiniWindow());
   }
 
   @override
   void onTrayIconRightMouseDown() {
-    // Right click → the app itself as a compact popover under the menu bar.
-    unawaited(showMiniWindow());
+    // Right click → quick-action context menu (Connect/Disconnect/Show/Quit).
+    trayManager.popUpContextMenu();
   }
 
   @override

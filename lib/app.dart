@@ -6,36 +6,55 @@ import 'package:vless_vpn_app/core/localization/app_strings.dart';
 import 'package:vless_vpn_app/core/router/app_router.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
-import 'package:vless_vpn_app/presentation/widgets/splash_overlay.dart';
+import 'package:vless_vpn_app/presentation/blocs/theme/theme_customization_cubit.dart';
 
 class App extends StatelessWidget {
   const App({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<LocaleCubit>(
-      create: (_) => sl<LocaleCubit>(),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<LocaleCubit>(create: (_) => sl<LocaleCubit>()),
+        BlocProvider<ThemeCustomizationCubit>(
+          create: (_) => sl<ThemeCustomizationCubit>(),
+        ),
+      ],
       child: BlocBuilder<LocaleCubit, AppLanguage>(
         builder: (context, language) {
-          return MaterialApp.router(
-            // Re-key on language change so the whole subtree rebuilds and
-            // picks up the new localized strings.
-            key: ValueKey(language),
-            title: 'KIFI VPN',
-            debugShowCheckedModeBanner: false,
-            locale: language.locale,
-            supportedLocales: const [Locale('en'), Locale('ru')],
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: ThemeMode.system,
-            routerConfig: appRouter,
-            builder: (context, child) =>
-                SplashOverlay(child: child ?? const SizedBox.shrink()),
+          return BlocBuilder<ThemeCustomizationCubit, CustomThemeColors>(
+            builder: (context, custom) {
+              return MaterialApp.router(
+                // Re-key on language change so the whole subtree rebuilds and
+                // picks up the new localized strings.
+                key: ValueKey(language),
+                title: 'KIFI VPN',
+                debugShowCheckedModeBanner: false,
+                locale: language.locale,
+                supportedLocales: const [Locale('en'), Locale('ru')],
+                localizationsDelegates: const [
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                theme: AppTheme.light(
+                  primary: custom.primary,
+                  accent: custom.accent,
+                  connected: custom.connected,
+                  connecting: custom.connecting,
+                  disconnected: custom.disconnected,
+                ),
+                darkTheme: AppTheme.dark(
+                  primary: custom.primary,
+                  accent: custom.accent,
+                  connected: custom.connected,
+                  connecting: custom.connecting,
+                  disconnected: custom.disconnected,
+                ),
+                themeMode: ThemeMode.system,
+                routerConfig: appRouter,
+              );
+            },
           );
         },
       ),

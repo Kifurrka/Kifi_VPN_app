@@ -12,6 +12,7 @@ import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
+import 'package:vless_vpn_app/presentation/widgets/olcrtc_wake_connect_flow.dart';
 import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
 import 'package:vless_vpn_app/services/vk_turn_proxy_service.dart';
 
@@ -99,6 +100,16 @@ class _VpnNotificationListenerState extends State<VpnNotificationListener> {
     final vpnStatus = vpnBloc.state.vpnStatus.status;
     if (vpnStatus == VpnConnectionStatus.connected ||
         vpnStatus == VpnConnectionStatus.connecting) {
+      return;
+    }
+
+    // olcRTC's selected-server entry is a placeholder with no real room id —
+    // it only gets one from a fresh wake. Dispatching VpnConnectRequested
+    // with it directly (like a regular server) sends an empty room id to
+    // the native engine ("roomID is required"), so route it through the
+    // same wake flow the tile tap uses instead.
+    if (server.isOlcrtc) {
+      await OlcrtcWakeConnectFlow.connect(context, bloc: vpnBloc);
       return;
     }
 

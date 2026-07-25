@@ -27,7 +27,8 @@
 			<string>com.vpnapp</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>vpnapp</string>
+				<string>kifivpn</string>
+					<string>vpnapp</string>
 			</array>
 		</dict>
 		<dict>

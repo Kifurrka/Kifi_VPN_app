@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
+import 'package:vless_vpn_app/core/di/injection.dart';
+import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
 import 'package:vless_vpn_app/core/localization/app_strings.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/core/utils/server_grouper.dart';
@@ -14,15 +17,22 @@ import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
 import 'package:vless_vpn_app/models/tunnel_config.dart';
+import 'package:vless_vpn_app/presentation/blocs/account/account_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
+import 'package:vless_vpn_app/presentation/blocs/yandex_account/yandex_account_cubit.dart';
+import 'package:vless_vpn_app/presentation/widgets/olcrtc_wake_connect_flow.dart';
+import 'package:vless_vpn_app/presentation/pages/account/account_page.dart';
+import 'package:vless_vpn_app/presentation/pages/account/account_store_page.dart';
 import 'package:vless_vpn_app/presentation/pages/servers/servers_page_helpers.dart';
+import 'package:vless_vpn_app/presentation/pages/settings/settings_page.dart';
 import 'package:vless_vpn_app/presentation/widgets/add_server_sheet.dart';
 import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_traffic_panel.dart';
 import 'package:vless_vpn_app/presentation/widgets/ambient/speedometer_icon.dart';
+import 'package:vless_vpn_app/presentation/widgets/morph_expand_button.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
 import 'package:vless_vpn_app/presentation/widgets/server_tile.dart';
 import 'package:vless_vpn_app/presentation/widgets/vk_turn_proxy_section.dart';
@@ -106,6 +116,22 @@ class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
   /// Last pointer-down position on a tile; the light wave starts here.
   Offset? _pendingTapPosition;
 
+  // Header morph buttons (Account/Store/Settings): only one open at a time.
+  final MorphExpandCoordinator _headerMorphCoordinator = MorphExpandCoordinator();
+
+  // Created lazily on first Account-panel open, then reused for every open
+  // after that — recreating them per-open would redo the account/Telegram
+  // network checks (including the tgapp round trip, which can be slow on
+  // restricted mobile data) every single time the panel opened.
+  AccountCubit? _accountCubit;
+  YandexAccountCubit? _yandexCubit;
+
+  // True from the moment an olcRTC connect is tapped until the wake
+  // handshake settles (success or failure) — lets the ephemeral olcRTC tile
+  // blink through the whole handshake, not just the native-connect tail end
+  // that VpnConnectionBloc's own `connecting` status covers.
+  final ValueNotifier<bool> _olcrtcPreparing = ValueNotifier(false);
+
   @override
   bool get wantKeepAlive => true;
 
@@ -121,6 +147,9 @@ class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
   @override
   void dispose() {
     _rippleController.dispose();
+    _accountCubit?.close();
+    _yandexCubit?.close();
+    _olcrtcPreparing.dispose();
     super.dispose();
   }
 
@@ -241,6 +270,25 @@ class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
         : const SplitTunnelConfig();
 
     if (vpnBloc.state.isConnected) {
+      // olcRTC's tile is a placeholder with no real room id — it only gets
+      // one from a fresh wake. Dispatching VpnSwitchServerRequested with the
+      // placeholder directly (like any other server) would send an empty
+      // room id to the native engine, so route it through the same wake
+      // flow as a fresh connect, just telling it to switch instead.
+      if (server.isOlcrtc) {
+        _olcrtcPreparing.value = true;
+        try {
+          await OlcrtcWakeConnectFlow.connect(
+            context,
+            bloc: vpnBloc,
+            yandexCubit: _yandexCubit ??= sl<YandexAccountCubit>(),
+            switching: true,
+          );
+        } finally {
+          _olcrtcPreparing.value = false;
+        }
+        return;
+      }
       vpnBloc.add(
         VpnSwitchServerRequested(
           server: server,
@@ -257,6 +305,21 @@ class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
     }
 
     if (!vpnBloc.state.vpnStatus.isConnecting) {
+      // olcRTC is wake-on-demand: create a WB room, wake the server into it,
+      // then connect with the fresh uri. The flow dispatches the connect.
+      if (server.isOlcrtc) {
+        _olcrtcPreparing.value = true;
+        try {
+          await OlcrtcWakeConnectFlow.connect(
+            context,
+            bloc: vpnBloc,
+            yandexCubit: _yandexCubit ??= sl<YandexAccountCubit>(),
+          );
+        } finally {
+          _olcrtcPreparing.value = false;
+        }
+        return;
+      }
       vpnBloc.add(
         VpnConnectRequested(server: server, splitTunnelConfig: splitConfig),
       );
@@ -299,7 +362,14 @@ class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: _VpnHeader(strings: strings, colors: colors),
+              child: _VpnHeader(
+                strings: strings,
+                colors: colors,
+                morphCoordinator: _headerMorphCoordinator,
+                accountCubit: () => _accountCubit ??= sl<AccountCubit>()..load(),
+                yandexCubit: () =>
+                    _yandexCubit ??= sl<YandexAccountCubit>()..restoreCached(),
+              ),
             ),
             const SizedBox(height: 16),
             const Padding(
@@ -318,6 +388,7 @@ class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
               onTilePointerDown: (position) => _pendingTapPosition = position,
               onVkToggleTap: (willConnect) =>
                   _fireRipple(willConnect: willConnect),
+              olcrtcPreparing: _olcrtcPreparing,
             )),
           ],
         ),
@@ -329,11 +400,21 @@ class _VpnPageState extends State<VpnPage> with AutomaticKeepAliveClientMixin {
 class _VpnHeader extends StatelessWidget {
   final AppStrings strings;
   final AppThemeColors colors;
+  final MorphExpandCoordinator morphCoordinator;
+  final AccountCubit Function() accountCubit;
+  final YandexAccountCubit Function() yandexCubit;
 
-  const _VpnHeader({required this.strings, required this.colors});
+  const _VpnHeader({
+    required this.strings,
+    required this.colors,
+    required this.morphCoordinator,
+    required this.accountCubit,
+    required this.yandexCubit,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final iconColor = colors.textPrimary.withValues(alpha: 0.85);
     return Row(
       children: [
         ClipRRect(
@@ -373,36 +454,46 @@ class _VpnHeader extends StatelessWidget {
           ),
         ),
         // Account entry — sits left of the config icon. Hidden in the plain
-        // client build (ACCOUNT_ENABLED=false).
+        // client build (ACCOUNT_ENABLED=false). Morphs in place into a
+        // full-width dropdown panel instead of pushing the /account route.
         if (AppConstants.accountEnabled)
-          AmbientTapWave(
-            child: IconButton(
-              tooltip: 'Аккаунт',
-              onPressed: () => context.push(
-                RouteConstants.account,
-                extra: context.read<ServerListCubit>(),
-              ),
-              iconSize: 30,
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              icon: Icon(
-                Icons.account_circle_outlined,
-                color: colors.textPrimary.withValues(alpha: 0.85),
-              ),
+          MorphExpandButton(
+            icon: Icons.account_circle_outlined,
+            tooltip: 'Аккаунт',
+            iconColor: iconColor,
+            coordinator: morphCoordinator,
+            openRequests: sl<DeepLinkService>().openAccountPanelRequests,
+            contentBuilder: (ctx, onClose) => MultiBlocProvider(
+              providers: [
+                BlocProvider.value(value: accountCubit()),
+                BlocProvider.value(value: yandexCubit()),
+              ],
+              child: AccountPage(onClose: onClose),
+            ),
+          ),
+        // Store entry — sits right of the account icon. Hidden in the plain
+        // client build (ACCOUNT_ENABLED=false); this build has no purchases.
+        if (AppConstants.accountEnabled)
+          MorphExpandButton(
+            icon: Icons.storefront_rounded,
+            tooltip: 'Магазин',
+            iconColor: iconColor,
+            iconSize: 32,
+            coordinator: morphCoordinator,
+            contentBuilder: (ctx, onClose) => BlocProvider.value(
+              value: yandexCubit(),
+              child: AccountStorePage(onClose: onClose),
             ),
           ),
         // Config entry — a bare icon floating on the light field,
         // sized to mirror the app logo on the left.
-        AmbientTapWave(
-          child: IconButton(
-            tooltip: strings.configTitle,
-            onPressed: () => context.go(RouteConstants.settings),
-            iconSize: 32,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            icon: Icon(
-              Icons.tune_rounded,
-              color: colors.textPrimary.withValues(alpha: 0.85),
-            ),
-          ),
+        MorphExpandButton(
+          icon: Icons.tune_rounded,
+          tooltip: strings.configTitle,
+          iconColor: iconColor,
+          iconSize: 36,
+          coordinator: morphCoordinator,
+          contentBuilder: (ctx, onClose) => SettingsPage(onClose: onClose),
         ),
       ],
     );
@@ -628,18 +719,22 @@ class _VpnActionsBar extends StatelessWidget {
                     icon: const Icon(Icons.sync_rounded, size: 20),
                   ),
                 ),
-              AmbientTapWave(
-                child: IconButton(
-                  tooltip: strings.add,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onAdd,
-                  icon: const Icon(
-                    Icons.add_link_rounded,
-                    size: 20,
-                    color: AppColors.primary,
+              // Manual link-add is hidden while accounts/store are the
+              // primary onboarding path; the plain (ACCOUNT_ENABLED=false)
+              // client keeps it since it has no account/store flow.
+              if (!AppConstants.accountEnabled)
+                AmbientTapWave(
+                  child: IconButton(
+                    tooltip: strings.add,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onAdd,
+                    icon: const Icon(
+                      Icons.add_link_rounded,
+                      size: 20,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
-              ),
             ],
           );
         },
@@ -657,6 +752,7 @@ class _VpnServerList extends StatelessWidget {
   final Future<void> Function(Server server) onServerTap;
   final void Function(Offset globalPosition) onTilePointerDown;
   final void Function(bool willConnect) onVkToggleTap;
+  final ValueListenable<bool> olcrtcPreparing;
 
   const _VpnServerList({
     required this.onAdd,
@@ -667,6 +763,7 @@ class _VpnServerList extends StatelessWidget {
     required this.onServerTap,
     required this.onTilePointerDown,
     required this.onVkToggleTap,
+    required this.olcrtcPreparing,
   });
 
   @override
@@ -677,10 +774,11 @@ class _VpnServerList extends StatelessWidget {
     // Highlight follows the real VPN session, not the stored selection —
     // a tile lights up while we are connected (or connecting) to it.
     return BlocSelector<VpnConnectionBloc, VpnConnectionState,
-        ({String? currentServerId, bool sessionActive})>(
+        ({String? currentServerId, bool sessionActive, bool isConnecting})>(
       selector: (state) => (
         currentServerId: state.currentServer?.id,
         sessionActive: state.isConnected || state.vpnStatus.isConnecting,
+        isConnecting: state.vpnStatus.isConnecting,
       ),
       builder: (context, vpnSession) =>
           BlocBuilder<ServerListCubit, ServerListState>(
@@ -728,7 +826,9 @@ class _VpnServerList extends StatelessWidget {
 
           if (state is! ServerListLoaded) return const SizedBox.shrink();
 
-          final vkSectionVisible = state.vkTurnProxySectionVisible;
+          // VK TURN is disabled (its Go runtime clashes with olcRTC's); keep
+          // its UI hidden regardless of the stored visibility flag.
+          const vkSectionVisible = false;
           Widget buildActionsBar({required bool showSpeedActions}) => Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
                 child: _VpnActionsBar(
@@ -747,6 +847,9 @@ class _VpnServerList extends StatelessWidget {
                 buildActionsBar(showSpeedActions: true),
                 Expanded(
                   child: ListView(
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
                     padding: const EdgeInsets.only(bottom: 24),
                     children: [
                       Listener(
@@ -768,7 +871,6 @@ class _VpnServerList extends StatelessWidget {
           }
 
           final visibleServers = state.servers
-              .where((s) => s.sourceGroup != AppConstants.bootstrapGroupId)
               .where((s) => !(s.isVless &&
                   s.network == 'xhttp' &&
                   state.xhttpHiddenGroupIds.contains(s.sourceGroup)))
@@ -785,9 +887,9 @@ class _VpnServerList extends StatelessWidget {
           // the global ping/refresh buttons in the bar are redundant.
           final singleSubscriptionOnly =
               groups.length == 1 && subscriptionGroups.length == 1;
-          // Nodes bar stays pinned above the scrolling list.
-          // Optional slot 0 of the list — VK TURN tile.
-          final headerCount = vkSectionVisible ? 1 : 0;
+          // Nodes bar stays pinned above the scrolling list. VK TURN is
+          // disabled, so there is no header tile.
+          const headerCount = 0;
 
           return Column(
             children: [
@@ -804,21 +906,12 @@ class _VpnServerList extends StatelessWidget {
                   ).createShader(rect),
                   blendMode: BlendMode.dstIn,
                   child: ListView.builder(
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
                   padding: const EdgeInsets.only(top: 8, bottom: 24),
                   itemCount: groups.length + headerCount,
                   itemBuilder: (context, index) {
-                    if (vkSectionVisible && index == 0) {
-                      return Listener(
-                        behavior: HitTestBehavior.translucent,
-                        onPointerDown: (event) =>
-                            onTilePointerDown(event.position),
-                        child: VkTurnProxySection(
-                          sectionVisible: true,
-                          unlocked: state.vkTurnProxyUnlocked,
-                          onToggleTap: onVkToggleTap,
-                        ),
-                      );
-                    }
                     final groupIndex = index - headerCount;
                     final group = groups[groupIndex];
                     final isExpanded =
@@ -926,33 +1019,59 @@ class _VpnServerList extends StatelessWidget {
                                                 server.id ==
                                                     vpnSession.currentServerId;
 
-                                        return Listener(
-                                          behavior:
-                                              HitTestBehavior.translucent,
-                                          onPointerDown: (event) =>
-                                              onTilePointerDown(
-                                                  event.position),
-                                          child: ServerTile(
-                                            server: server,
-                                            isSelected: isSelected,
-                                            pingTarget: state.pingTarget,
-                                            pingThresholds:
-                                                state.pingThresholds,
-                                            holdEnabled:
-                                                state.configEditingEnabled,
-                                            onHoldTriggered: state
-                                                    .configEditingEnabled
-                                                ? () => context.push(
-                                                      RouteConstants
-                                                          .serverInspector,
-                                                      extra: server,
-                                                    )
-                                                : null,
-                                            onTap: () => unawaited(
-                                                onServerTap(server)),
-                                            onDelete: () =>
-                                                onDeleteServer(server),
-                                          ),
+                                        Widget buildTile(bool preparing) {
+                                          // Connecting pulse is olcRTC-only;
+                                          // other tiles keep their previous
+                                          // appearance. `preparing` covers
+                                          // the wake handshake itself, before
+                                          // VpnConnectionBloc has anything to
+                                          // report yet.
+                                          final isConnecting = server
+                                                  .isOlcrtc &&
+                                              (preparing ||
+                                                  (vpnSession.isConnecting &&
+                                                      server.id ==
+                                                          vpnSession
+                                                              .currentServerId));
+
+                                          return Listener(
+                                            behavior:
+                                                HitTestBehavior.translucent,
+                                            onPointerDown: (event) =>
+                                                onTilePointerDown(
+                                                    event.position),
+                                            child: ServerTile(
+                                              server: server,
+                                              isSelected: isSelected,
+                                              isConnecting: isConnecting,
+                                              pingTarget: state.pingTarget,
+                                              pingThresholds:
+                                                  state.pingThresholds,
+                                              holdEnabled:
+                                                  state.configEditingEnabled,
+                                              onHoldTriggered: state
+                                                      .configEditingEnabled
+                                                  ? () => context.push(
+                                                        RouteConstants
+                                                            .serverInspector,
+                                                        extra: server,
+                                                      )
+                                                  : null,
+                                              onTap: () => unawaited(
+                                                  onServerTap(server)),
+                                              onDelete: () =>
+                                                  onDeleteServer(server),
+                                            ),
+                                          );
+                                        }
+
+                                        if (!server.isOlcrtc) {
+                                          return buildTile(false);
+                                        }
+                                        return ValueListenableBuilder<bool>(
+                                          valueListenable: olcrtcPreparing,
+                                          builder: (_, preparing, __) =>
+                                              buildTile(preparing),
                                         );
                                       }),
                                     ],
@@ -1125,6 +1244,10 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // In the account-enabled build, a fresh install has no subscriptions
+    // yet — point the user at login/store instead of manual link-add
+    // (hidden per AppConstants.accountEnabled, see _VpnActionsBar).
+    final useAccountFlow = AppConstants.accountEnabled;
 
     return Center(
       child: Padding(
@@ -1142,15 +1265,15 @@ class _EmptyState extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.25),
                 ),
               ),
-              child: const Icon(
-                Icons.dns_rounded,
+              child: Icon(
+                useAccountFlow ? Icons.shield_rounded : Icons.dns_rounded,
                 color: AppColors.primary,
                 size: 36,
               ),
             ),
             const SizedBox(height: 20),
             Text(
-              strings.noNodesTitle,
+              useAccountFlow ? 'Нет активных подписок' : strings.noNodesTitle,
               style: AppTypography.display(
                 '',
                 color: colors.textPrimary,
@@ -1159,7 +1282,9 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              strings.noNodesSubtitle,
+              useAccountFlow
+                  ? 'Войдите в аккаунт или оформите подписку в магазине'
+                  : strings.noNodesSubtitle,
               style: AppTypography.mono(
                 '',
                 color: colors.textSecondary,
@@ -1170,9 +1295,16 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 24),
             AmbientTapWave(
               child: ElevatedButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add_link_rounded),
-                label: Text(strings.addNode),
+                onPressed: useAccountFlow
+                    ? () => context.push(
+                          RouteConstants.account,
+                          extra: context.read<ServerListCubit>(),
+                        )
+                    : onAdd,
+                icon: Icon(useAccountFlow
+                    ? Icons.login_rounded
+                    : Icons.add_link_rounded),
+                label: Text(useAccountFlow ? 'Войти' : strings.addNode),
               ),
             ),
           ],

@@ -103,49 +103,6 @@ class AccountRemoteDatasource {
     );
   }
 
-  /// Requests a temporary bootstrap subscription. 429 = re-issue limit
-  /// exhausted; 502 = upstream panel unavailable (retryable).
-  Future<DeviceBootstrap> bootstrap() async {
-    final options = await _authOptions();
-    // Accept 5xx as a response so 502 (panel down) is handled explicitly
-    // rather than surfacing as a generic DioException.
-    options.validateStatus = (code) => code != null && code < 600;
-    late final Response response;
-    try {
-      response = await _dio.post<dynamic>('/device/bootstrap', options: options);
-    } on DioException catch (e) {
-      final sc = e.response?.statusCode;
-      if (sc == 502) throw const BootstrapUnavailableException();
-      throw AccountApiException(_dioMessage(e));
-    }
-
-    final code = response.statusCode ?? 0;
-    if (code == 401) {
-      await _secureStorage.clear();
-      throw const DeviceUnauthorizedException();
-    }
-    if (code == 429) throw const BootstrapLimitException();
-    if (code == 502) throw const BootstrapUnavailableException();
-    if (code < 200 || code >= 300) {
-      throw AccountApiException(
-        _httpError('/device/bootstrap', code, response.data),
-        statusCode: code,
-      );
-    }
-
-    final json = _asMap(response.data);
-    final content = json['subscription_content_base64'] as String?;
-    if (content == null || content.isEmpty) {
-      throw const AccountApiException('bootstrap returned empty content');
-    }
-    return DeviceBootstrap(
-      subscriptionContentBase64: content,
-      expiresAt: _parseDate(json['expires_at']),
-      dataLimitBytes: _asInt(json['data_limit_bytes']),
-      note: json['note'] as String?,
-    );
-  }
-
   Future<DeviceStatus> getStatus() async {
     final json = await _authedGet('/device/status');
     return DeviceStatus(
@@ -272,6 +229,7 @@ class AccountRemoteDatasource {
       tariffName: m['tariff_name'] as String?,
       durationDays: _asInt(m['duration_days']),
       createdAt: _parseDate(m['created_at']),
+      productType: (m['product_type'] ?? m['product'] ?? m['type']) as String?,
     );
   }
 

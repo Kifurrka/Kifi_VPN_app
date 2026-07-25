@@ -30,9 +30,6 @@ class AccountRepositoryImpl implements AccountRepository {
   }
 
   @override
-  Future<DeviceBootstrap> bootstrap() => _remote.bootstrap();
-
-  @override
   Future<DeviceStatus> getStatus() => _remote.getStatus();
 
   @override

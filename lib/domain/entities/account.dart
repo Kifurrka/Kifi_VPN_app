@@ -80,6 +80,10 @@ class AccountSubscription extends Equatable {
   final int? durationDays;
   final DateTime? createdAt;
 
+  /// Backend product family, e.g. `olcrtc`. Distinguishes wake-on-demand
+  /// olcRTC subscriptions (no [importUrl]) from ordinary node subscriptions.
+  final String? productType;
+
   const AccountSubscription({
     required this.id,
     required this.serviceName,
@@ -93,10 +97,14 @@ class AccountSubscription extends Equatable {
     this.tariffName,
     this.durationDays,
     this.createdAt,
+    this.productType,
   });
 
   bool get isUnlimitedData => dataLimitBytes == null;
   bool get isUnlimitedTime => expiresAt == null;
+
+  /// True for wake-on-demand olcRTC subscriptions.
+  bool get isOlcrtc => productType?.toLowerCase() == 'olcrtc';
 
   @override
   List<Object?> get props => [
@@ -112,6 +120,7 @@ class AccountSubscription extends Equatable {
         tariffName,
         durationDays,
         createdAt,
+        productType,
       ];
 }
 

@@ -138,12 +138,57 @@ class AppTypography {
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get dark => _build(Brightness.dark);
+  /// [primary]/[accent]/[connected]/[connecting]/[disconnected] override the
+  /// matching [AppColors] default when set — see [CustomThemeColors] for why
+  /// this only reaches things that read colors through `Theme.of`/
+  /// `context.colors`, not the many `const AppColors.xxx` literals sprinkled
+  /// through the app.
+  static ThemeData dark({
+    Color? primary,
+    Color? accent,
+    Color? connected,
+    Color? connecting,
+    Color? disconnected,
+  }) =>
+      _build(
+        Brightness.dark,
+        primary: primary,
+        accent: accent,
+        connected: connected,
+        connecting: connecting,
+        disconnected: disconnected,
+      );
 
-  static ThemeData get light => _build(Brightness.light);
+  static ThemeData light({
+    Color? primary,
+    Color? accent,
+    Color? connected,
+    Color? connecting,
+    Color? disconnected,
+  }) =>
+      _build(
+        Brightness.light,
+        primary: primary,
+        accent: accent,
+        connected: connected,
+        connecting: connecting,
+        disconnected: disconnected,
+      );
 
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData _build(
+    Brightness brightness, {
+    Color? primary,
+    Color? accent,
+    Color? connected,
+    Color? connecting,
+    Color? disconnected,
+  }) {
     final isDark = brightness == Brightness.dark;
+    final effectivePrimary = primary ?? AppColors.primary;
+    final effectiveAccent = accent ?? AppColors.accent;
+    final effectiveConnected = connected ?? AppColors.connected;
+    final effectiveConnecting = connecting ?? AppColors.connecting;
+    final effectiveDisconnected = disconnected ?? AppColors.disconnected;
 
     final background =
         isDark ? AppColors.darkBackground : AppColors.lightBackground;
@@ -165,20 +210,20 @@ class AppTheme {
       scaffoldBackgroundColor: background,
       colorScheme: ColorScheme(
         brightness: brightness,
-        primary: AppColors.primary,
+        primary: effectivePrimary,
         onPrimary: Colors.white,
-        secondary: AppColors.accent,
+        secondary: effectiveAccent,
         onSecondary: Colors.black,
         surface: surface,
         onSurface: textPrimary,
-        error: AppColors.disconnected,
+        error: effectiveDisconnected,
         onError: Colors.white,
       ),
       cardTheme: CardThemeData(
         color: card,
         elevation: isDark ? 0 : 1,
         shadowColor:
-            isDark ? Colors.transparent : AppColors.primary.withValues(alpha: 0.06),
+            isDark ? Colors.transparent : effectivePrimary.withValues(alpha: 0.06),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: border),
@@ -193,7 +238,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: effectivePrimary,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -208,12 +253,12 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.accent,
+          foregroundColor: effectiveAccent,
           textStyle: GoogleFonts.jetBrainsMono(fontWeight: FontWeight.w600),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppColors.primary,
+        backgroundColor: effectivePrimary,
         foregroundColor: Colors.white,
         elevation: 6,
         shape: RoundedRectangleBorder(
@@ -222,7 +267,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
-        indicatorColor: AppColors.primary.withValues(alpha: 0.18),
+        indicatorColor: effectivePrimary.withValues(alpha: 0.18),
         height: 68,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -230,13 +275,13 @@ class AppTheme {
             fontSize: 10,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             letterSpacing: 0.6,
-            color: selected ? AppColors.primary : textSecondary,
+            color: selected ? effectivePrimary : textSecondary,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: selected ? AppColors.primary : textSecondary,
+            color: selected ? effectivePrimary : textSecondary,
             size: 22,
           );
         }),
@@ -269,7 +314,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+          borderSide: BorderSide(color: effectiveAccent, width: 1.5),
         ),
         hintStyle: AppTypography.mono('', color: textSecondary, size: 12),
         contentPadding:
@@ -284,7 +329,7 @@ class AppTheme {
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.accent.withValues(alpha: 0.45)
+              ? effectiveAccent.withValues(alpha: 0.45)
               : (isDark
                   ? AppColors.darkBorder
                   : AppColors.lightBorder.withValues(alpha: 0.9)),
@@ -292,7 +337,7 @@ class AppTheme {
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
         overlayColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.accent.withValues(alpha: 0.12)
+              ? effectiveAccent.withValues(alpha: 0.12)
               : Colors.transparent,
         ),
       ),
@@ -310,7 +355,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: card,
         contentTextStyle: AppTypography.mono('', color: textPrimary, size: 13),
-        actionTextColor: AppColors.accent,
+        actionTextColor: effectiveAccent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
           side: BorderSide(color: border),
@@ -340,6 +385,9 @@ class AppTheme {
           textPrimary: textPrimary,
           textSecondary: textSecondary,
           grid: isDark ? AppColors.darkGrid : AppColors.lightGrid,
+          connected: effectiveConnected,
+          connecting: effectiveConnecting,
+          disconnected: effectiveDisconnected,
         ),
       ],
     );
@@ -355,6 +403,9 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
   final Color textPrimary;
   final Color textSecondary;
   final Color grid;
+  final Color connected;
+  final Color connecting;
+  final Color disconnected;
 
   const AppThemeColors({
     required this.background,
@@ -364,6 +415,9 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     required this.textPrimary,
     required this.textSecondary,
     required this.grid,
+    this.connected = AppColors.connected,
+    this.connecting = AppColors.connecting,
+    this.disconnected = AppColors.disconnected,
   });
 
   @override
@@ -375,6 +429,9 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     Color? textPrimary,
     Color? textSecondary,
     Color? grid,
+    Color? connected,
+    Color? connecting,
+    Color? disconnected,
   }) {
     return AppThemeColors(
       background: background ?? this.background,
@@ -384,6 +441,9 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
       textPrimary: textPrimary ?? this.textPrimary,
       textSecondary: textSecondary ?? this.textSecondary,
       grid: grid ?? this.grid,
+      connected: connected ?? this.connected,
+      connecting: connecting ?? this.connecting,
+      disconnected: disconnected ?? this.disconnected,
     );
   }
 
@@ -398,6 +458,9 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       grid: Color.lerp(grid, other.grid, t)!,
+      connected: Color.lerp(connected, other.connected, t)!,
+      connecting: Color.lerp(connecting, other.connecting, t)!,
+      disconnected: Color.lerp(disconnected, other.disconnected, t)!,
     );
   }
 }

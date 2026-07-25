@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vless_vpn_app/services/vk_turn_proxy_service.dart';
 import 'package:vless_vpn_app/services/vpn_reconnect_notification_service.dart';
+import 'package:vless_vpn_app/core/errors/exceptions.dart';
 import 'package:vless_vpn_app/domain/entities/server.dart';
 import 'package:vless_vpn_app/domain/entities/split_tunnel_rule.dart';
 import 'package:vless_vpn_app/domain/entities/vpn_status.dart';
@@ -104,8 +105,13 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
       }
     }
 
+    // Optimistically mark connecting so the UI (e.g. the olcRTC tile pulse)
+    // reacts immediately — for olcRTC the native VPN service only starts after
+    // the engine handshake, so waiting for the native "connecting" status would
+    // leave the tap without feedback for seconds.
     emit(state.copyWith(
       currentServer: event.server,
+      vpnStatus: const VpnStatus(status: VpnConnectionStatus.connecting),
       clearError: true,
     ));
 
@@ -123,14 +129,23 @@ class VpnConnectionBloc extends Bloc<VpnConnectionEvent, VpnConnectionState> {
       await _waitForNativeStatus(VpnConnectionStatus.connected);
     } catch (e, st) {
       _logError('VpnConnectRequested ERROR: $e\n$st');
+      final msg = _friendlyConnectError(e);
       emit(state.copyWith(
         vpnStatus: VpnStatus(
           status: VpnConnectionStatus.error,
-          errorMessage: e.toString(),
+          errorMessage: msg,
         ),
-        errorMessage: e.toString(),
+        errorMessage: msg,
       ));
     }
+  }
+
+  /// Maps known exceptions to user-facing text; falls back to the raw string.
+  static String _friendlyConnectError(Object e) {
+    if (e is OlcrtcRoomGoneException) {
+      return 'Комната olcRTC закрылась — нажмите ещё раз, чтобы создать новую';
+    }
+    return e.toString();
   }
 
   Future<void> _onDisconnectRequested(

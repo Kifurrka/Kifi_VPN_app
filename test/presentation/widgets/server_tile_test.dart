@@ -21,7 +21,7 @@ void main() {
     double textScale = 1.0,
   }) {
     return MaterialApp(
-      theme: AppTheme.dark,
+      theme: AppTheme.dark(),
       home: MediaQuery(
         data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
         child: Scaffold(

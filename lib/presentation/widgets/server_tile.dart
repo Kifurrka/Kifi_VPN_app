@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:vless_vpn_app/core/theme/app_theme.dart';
 import 'package:vless_vpn_app/domain/entities/ping_target.dart';
@@ -31,6 +29,8 @@ class ServerTilePingOverride {
 class ServerTile extends StatelessWidget {
   final Server server;
   final bool isSelected;
+  /// Slow green pulse while the VPN is establishing this server's session.
+  final bool isConnecting;
   final VoidCallback onTap;
   final VoidCallback onDelete;
   final VoidCallback? onHoldTriggered;
@@ -45,6 +45,7 @@ class ServerTile extends StatelessWidget {
     super.key,
     required this.server,
     required this.isSelected,
+    this.isConnecting = false,
     required this.onTap,
     required this.onDelete,
     this.onHoldTriggered,
@@ -94,41 +95,25 @@ class ServerTile extends StatelessWidget {
       onDismissed: (_) => onDelete(),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        // Frosted glass: blur the ambient light behind the tile.
+        // A matte translucent card instead of a per-tile BackdropFilter blur:
+        // blurring the animated ambient background behind every visible tile was
+        // the dominant scroll-jank cost. _TileSurface carries a slightly more
+        // opaque fill so the card still reads over the ambient light.
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Material(
+          child: Material(
               color: Colors.transparent,
               child: HoldToTrigger(
                 enabled: holdEnabled && onHoldTriggered != null,
                 onTriggered: onHoldTriggered,
                 onTap: onTap,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
-                child: Ink(
-                  decoration: BoxDecoration(
-                    // Matte fill over the backdrop blur — frosted glass.
-                    color: isSelected
-                        ? selectedColor.withValues(alpha: 0.14)
-                        : glassBase.withValues(
-                            alpha: context.isDarkTheme ? 0.10 : 0.55),
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    border: isSelected
-                        ? Border.all(
-                            color: selectedColor.withValues(alpha: 0.4),
-                          )
-                        : null,
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: selectedColor.withValues(alpha: 0.18),
-                              blurRadius: 24,
-                              spreadRadius: 1,
-                            ),
-                          ]
-                        : null,
-                  ),
+                child: _TileSurface(
+                  isSelected: isSelected,
+                  isConnecting: isConnecting,
+                  selectedColor: selectedColor,
+                  glassBase: glassBase,
+                  isDark: context.isDarkTheme,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
@@ -200,8 +185,7 @@ class ServerTile extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildNodeBadge() {
@@ -291,6 +275,127 @@ class _Tag extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
+    );
+  }
+}
+
+/// Frosted tile surface. Renders the matte fill over the backdrop blur and,
+/// while [isConnecting], overlays a slow green pulse so the user sees the
+/// connection being established before it turns into the steady selected state.
+class _TileSurface extends StatefulWidget {
+  const _TileSurface({
+    required this.isSelected,
+    required this.isConnecting,
+    required this.selectedColor,
+    required this.glassBase,
+    required this.isDark,
+    required this.child,
+  });
+
+  final bool isSelected;
+  final bool isConnecting;
+  final Color selectedColor;
+  final Color glassBase;
+  final bool isDark;
+  final Widget child;
+
+  // Same hue as the connected state — the pulse reads as "becoming connected".
+  static const Color _connecting = AppColors.connected;
+
+  @override
+  State<_TileSurface> createState() => _TileSurfaceState();
+}
+
+class _TileSurfaceState extends State<_TileSurface>
+    with SingleTickerProviderStateMixin {
+  // Created once (SingleTicker allows a single ticker for the state's lifetime),
+  // then repeated/stopped — recreating it would assert.
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(_TileSurface old) {
+    super.didUpdateWidget(old);
+    if (old.isConnecting != widget.isConnecting) _syncPulse();
+  }
+
+  void _syncPulse() {
+    if (widget.isConnecting) {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+    } else {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  BoxDecoration _decoration(double t) {
+    final radius = BorderRadius.circular(AppRadius.lg);
+    if (widget.isConnecting) {
+      const green = _TileSurface._connecting;
+      return BoxDecoration(
+        color: green.withValues(alpha: 0.06 + 0.05 * t),
+        borderRadius: radius,
+        border: Border.all(
+          color: green.withValues(alpha: 0.18 + 0.28 * t),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: green.withValues(alpha: 0.07 + 0.12 * t),
+            blurRadius: 14 + 8 * t,
+            spreadRadius: 1,
+          ),
+        ],
+      );
+    }
+    if (widget.isSelected) {
+      return BoxDecoration(
+        color: widget.selectedColor.withValues(alpha: 0.14),
+        borderRadius: radius,
+        border: Border.all(color: widget.selectedColor.withValues(alpha: 0.4)),
+        boxShadow: [
+          BoxShadow(
+            color: widget.selectedColor.withValues(alpha: 0.18),
+            blurRadius: 24,
+            spreadRadius: 1,
+          ),
+        ],
+      );
+    }
+    return BoxDecoration(
+      // Slightly more opaque than the old blurred glass so the card still reads
+      // without the (expensive) per-tile BackdropFilter behind it.
+      color: widget.glassBase.withValues(alpha: widget.isDark ? 0.10 : 0.68),
+      borderRadius: radius,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.isConnecting) {
+      return Ink(decoration: _decoration(0), child: widget.child);
+    }
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (_, child) => Ink(
+        decoration: _decoration(Curves.easeInOut.transform(_pulse.value)),
+        child: child,
+      ),
+      child: widget.child,
     );
   }
 }

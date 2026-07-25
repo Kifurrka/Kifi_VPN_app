@@ -114,7 +114,11 @@ class HiddifyCoreService {
     await ensureInitialized();
 
     await for (final info in client.getSystemInfoStream(Empty())) {
-      if (!info.trafficAvailable) continue;
+      // NOTE: hiddify-core's readStatus() never sets `trafficAvailable`, so it
+      // is always false — filtering on it dropped *every* update and left the
+      // desktop traffic counter permanently at zero.  `uplink`/`downlink` are
+      // already per-second deltas (UplinkTotal - prevTotal over the core's 1 Hz
+      // ticker), matching the B/s semantics the Android EventChannel emits.
       yield (
         upload: info.uplink.toInt(),
         download: info.downlink.toInt(),

@@ -7,7 +7,7 @@ void main() {
   testWidgets('UDP unavailable label uses neutral gray, not error red', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.dark,
+        theme: AppTheme.dark(),
         home: Builder(
           builder: (context) {
             return LatencyBadge(

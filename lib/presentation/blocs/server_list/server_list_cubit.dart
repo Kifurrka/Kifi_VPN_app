@@ -502,6 +502,16 @@ class ServerListCubit extends Cubit<ServerListState> {
       final label = sub.serviceName.isEmpty ? sub.id : sub.serviceName;
       final base64 = sub.subscriptionContentBase64?.trim();
 
+      // olcRTC: wake-on-demand service with no import_url. Represent it as a
+      // single placeholder tile in its own group; tapping it runs the wake
+      // flow (create room → wake → connect) rather than a static config.
+      if (sub.isOlcrtc) {
+        await _ensureOlcrtcPlaceholder(label);
+        owned.add(AppConstants.olcrtcGroupId);
+        _log('account sub "$label": olcRTC placeholder ensured');
+        continue;
+      }
+
       // VK TURN service: may arrive as a vk-turn:// link in import_url, or as
       // an inline base64 payload. Either way it configures the VK TURN proxy
       // rather than creating a deletable server group.
@@ -549,50 +559,25 @@ class ServerListCubit extends Cubit<ServerListState> {
     return owned;
   }
 
-  /// Parses the bootstrap subscription [base64Content] and stores its nodes in
-  /// the hidden [AppConstants.bootstrapGroupId] group (replacing any previous
-  /// bootstrap nodes). Returns the primary (VLESS) and fallback (Hysteria2)
-  /// server ids to connect, or nulls when absent.
-  Future<({String? primaryId, String? fallbackId})> importBootstrapServers(
-    String base64Content,
-  ) async {
-    await _deleteBootstrapServers();
-
-    final parsed = sl<SubscriptionFetcher>().parseContent(base64Content);
-    String? primaryId;
-    String? fallbackId;
-    for (final server in parsed.servers) {
-      final node = server.copyWith(sourceGroup: AppConstants.bootstrapGroupId);
-      await serverRepository.addServer(node);
-      if (primaryId == null && node.isVless) primaryId = node.id;
-      if (fallbackId == null &&
-          node.protocol == Server.protocolHysteria2) {
-        fallbackId = node.id;
-      }
-    }
-    // Fall back to the first node of any protocol if the expected ones are
-    // missing, so bootstrap still works with an unexpected payload.
-    primaryId ??= parsed.servers.isNotEmpty ? parsed.servers.first.id : null;
-
-    _log('bootstrap import: ${parsed.servers.length} node(s), '
-        'primary=${primaryId != null}, fallback=${fallbackId != null}');
+  /// Ensures a single olcRTC placeholder server exists in the olcRTC group.
+  /// The tile carries no live config — the wake flow supplies a fresh uri on
+  /// connect — so re-importing just refreshes its label.
+  Future<void> _ensureOlcrtcPlaceholder(String label) async {
+    final name = label.isEmpty ? 'olcRTC' : label;
+    final placeholder = Server(
+      id: AppConstants.olcrtcLiveServerId,
+      name: name,
+      address: AppConstants.olcrtcDefaultCarrier,
+      port: 0,
+      uuid: '',
+      password: '',
+      network: 'vp8channel',
+      protocol: Server.protocolOlcrtc,
+      sourceGroup: AppConstants.olcrtcGroupId,
+    );
+    // addServer upserts by id, so this refreshes an existing placeholder.
+    await serverRepository.addServer(placeholder);
     await loadServers();
-    return (primaryId: primaryId, fallbackId: fallbackId);
-  }
-
-  /// Removes all hidden bootstrap nodes (after linking, or on cleanup).
-  Future<void> clearBootstrapServers() async {
-    await _deleteBootstrapServers();
-    await loadServers();
-  }
-
-  Future<void> _deleteBootstrapServers() async {
-    final servers = await getServers();
-    for (final s in servers) {
-      if (s.sourceGroup == AppConstants.bootstrapGroupId) {
-        await deleteServer(s.id);
-      }
-    }
   }
 
   /// Returns a VK TURN payload string to import when [url] or the decoded
@@ -870,6 +855,17 @@ class ServerListCubit extends Cubit<ServerListState> {
 
       if (vpnStatus.isConnected || vpnStatus.isConnecting) {
         restoreServer = current.selectedServer;
+        // olcRTC has no persisted config to reconnect with — the tile is a
+        // placeholder (empty room id) until a fresh wake hands it a real
+        // uri, and that handshake needs a UI (a BuildContext for the wake
+        // sheet/tile blink), which this cubit doesn't have. Disconnecting it
+        // here and blindly reconnecting the placeholder would send an empty
+        // room id straight to the native engine ("roomID is required"), so
+        // leave an active olcRTC session alone — it isn't measured by ping
+        // anyway.
+        if (restoreServer != null && restoreServer.isOlcrtc) {
+          restoreServer = null;
+        }
         if (restoreServer != null) {
           shouldRestoreVpn = true;
           restoreSplit = await getSplitTunnelConfig();

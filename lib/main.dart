@@ -16,6 +16,8 @@ import 'package:vless_vpn_app/data/datasources/installed_apps_datasource.dart';
 import 'package:vless_vpn_app/core/platform/desktop_shell.dart';
 import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
 import 'package:vless_vpn_app/core/platform/platform_utils.dart';
+import 'package:vless_vpn_app/core/services/secure_storage_service.dart';
+import 'package:vless_vpn_app/data/datasources/yandex_channel_datasource.dart';
 import 'package:vless_vpn_app/core/utils/deep_link_service.dart';
 import 'package:vless_vpn_app/core/utils/incoming_app_link.dart';
 import 'package:vless_vpn_app/core/utils/vless_parser.dart';
@@ -90,6 +92,10 @@ Future<void> _bootstrapApp() async {
   }
 
   await initDependencies();
+  // Mint (or load) the Yandex-channel device uuid once, up front, so it's
+  // guaranteed stable before any login attempt — rather than being minted
+  // lazily by whichever command happens to run first.
+  await sl<YandexChannelDatasource>().ensureDeviceUuid();
 
   if (isDesktopVpn) {
     // Register listeners BEFORE runApp so tray clicks work immediately.
@@ -152,6 +158,12 @@ void _initDeepLinks() {
       return;
     }
 
+    final oauthCode = IncomingAppLink.extractYandexAuthCode(uri);
+    if (oauthCode != null) {
+      unawaited(_handleYandexOAuthCode(oauthCode, deepLinkService));
+      return;
+    }
+
     final uuid = IncomingAppLink.extractVkSessionUuid(uri);
     if (uuid != null) {
       unawaited(TunnelConfigStorage.instance.saveSessionUuid(uuid));
@@ -166,6 +178,45 @@ void _initDeepLinks() {
 
   appLinks.getInitialAppLink().then(handle);
   appLinks.uriLinkStream.listen(handle);
+}
+
+/// Persists the OAuth code before doing anything else — the app can be
+/// backgrounded (and its process killed by Android) while the system
+/// browser handles the Yandex login, so a broadcast stream alone can lose
+/// this if no screen happens to be listening at that exact moment. Once
+/// persisted, it survives even a cold restart; the account panel picks it
+/// up and resumes the exchange the next time it's opened.
+///
+/// `getInitialAppLink()` can redeliver the same launch intent's URI on a
+/// later resume/relaunch (a well-known Android quirk when the Activity
+/// isn't truly recreated) — without a dedupe guard that replay would
+/// re-trigger the whole exchange with an already-used, now-invalid code,
+/// bouncing the account screen between "loading" and "login" every time
+/// the app is reopened. A given OAuth code is one-time-use, so seeing the
+/// exact same value again is unambiguous proof of a replay, not a new login.
+Future<void> _handleYandexOAuthCode(
+  String code,
+  DeepLinkService deepLinkService,
+) async {
+  final storage = sl<SecureStorageService>();
+  if (await storage.readYandexLastProcessedOAuthCode() == code) {
+    dev.log('Ignoring replayed Yandex OAuth code', name: 'AppZone');
+    return;
+  }
+  await storage.writeYandexLastProcessedOAuthCode(code);
+  await storage.writeYandexPendingOAuthCode(code);
+  // Fast path for when the account panel is already open and its
+  // `_startYandexOAuth` is actively awaiting this exact stream.
+  deepLinkService.pushYandexOAuthCode(code);
+  // Account lives behind the header's morph-expand panel now, not a route
+  // — there is no "/account" to navigate to. If the panel isn't already
+  // open (the fast path above has nothing listening), ask the header
+  // button to open itself; the AccountPage it mounts picks up the pending
+  // code from storage in its own initState. Pushing a *real* `/account`
+  // route here (the old behavior) created a second, independent
+  // AccountPage/cubit pair racing the panel's — whichever won left the
+  // other's screen looking stuck on the login step.
+  deepLinkService.requestOpenAccountPanel();
 }
 
 Future<void> _importVkTurnLink(String link) async {

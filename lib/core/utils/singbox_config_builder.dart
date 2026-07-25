@@ -93,6 +93,134 @@ class SingBoxConfigBuilder {
     return jsonEncode(config);
   }
 
+  /// Builds a sing-box config that routes the whole TUN through olcRTC's local
+  /// SOCKS5 listener (`127.0.0.1:<socksPort>`), reusing sing-box as tun2socks.
+  ///
+  /// The olcRTC engine runs inside this app's process and keeps its own
+  /// WebRTC/ICE sockets off the TUN via `exclude_package` (Android) — the same
+  /// mechanism VK TURN uses — so those sockets are not looped back through the
+  /// tunnel. Per-fd `protect()` (via OlcSetProtector on Android) is a secondary
+  /// safety net on top of this.
+  String buildOlcrtc({
+    required int socksPort,
+    String dns = '8.8.8.8',
+    String socksHost = '127.0.0.1',
+    bool? isDesktopOverride,
+  }) {
+    final isDesktop = isDesktopOverride ?? isDesktopVpn;
+    const proxyTag = 'olcrtc-socks';
+
+    final socksOutbound = <String, dynamic>{
+      'type': 'socks',
+      'tag': proxyTag,
+      'server': socksHost,
+      'server_port': socksPort,
+      'version': '5',
+      // olcRTC's SOCKS is TCP-only (like olcbox's `udp: 'tcp'`): tunnel UDP
+      // over TCP so UDP flows and the handshake don't rely on UDP ASSOCIATE.
+      'udp_over_tcp': true,
+    };
+
+    final config = <String, dynamic>{
+      'log': {'level': 'warn', 'timestamp': true},
+      // FakeIP, mirroring olcbox's hev `mapdns`: we never resolve domains
+      // ourselves — sing-box answers app DNS with a synthetic IP from
+      // 100.64.0.0/10, then hands the recovered DOMAIN to the SOCKS proxy so the
+      // olcRTC engine resolves it (SOCKS5 domain CONNECT). No DNS traffic needs
+      // to cross the TCP-only tunnel. WB domains resolve directly (off-tunnel).
+      'dns': {
+        'servers': [
+          {'tag': 'dns-fakeip', 'address': 'fakeip'},
+          {'tag': _dnsDirectTag, 'address': dns, 'detour': 'direct'},
+        ],
+        'rules': [
+          {
+            'domain_suffix': [..._wbDomainSuffixes],
+            'server': _dnsDirectTag,
+          },
+          // Everything else is answered with a fake IP so the domain is sent to
+          // the proxy. sing-box forbids fakeip as the default server, so it is
+          // reached via this rule while `final` stays a real resolver.
+          {
+            'query_type': const ['A', 'AAAA'],
+            'server': 'dns-fakeip',
+          },
+        ],
+        'fakeip': {
+          'enabled': true,
+          'inet4_range': '100.64.0.0/10',
+        },
+        // The olcRTC TUN carries no IPv6, so only ever hand out A records.
+        'strategy': 'ipv4_only',
+        'final': _dnsDirectTag,
+        'independent_cache': true,
+      },
+      // sing-box persists the fakeip domain↔IP map here; without it the domain
+      // cannot be recovered when the connection to the fake IP arrives.
+      'experimental': {
+        'cache_file': {'enabled': true, 'store_fakeip': true},
+      },
+      'inbounds': [_buildOlcrtcTun(isDesktop)],
+      'outbounds': [
+        socksOutbound,
+        {'type': 'direct', 'tag': 'direct'},
+        {'type': 'block', 'tag': 'block'},
+        {'type': 'dns', 'tag': 'dns-out'},
+      ],
+      'route': {
+        'rules': [
+          {'protocol': 'dns', 'outbound': 'dns-out'},
+          // olcRTC SOCKS is TCP-only: block QUIC so browsers fall back to
+          // TCP/HTTP2 instead of stalling on unreachable UDP:443.
+          {'protocol': 'quic', 'outbound': 'block'},
+          // Keep the loopback SOCKS hop and WB signalling off the tunnel.
+          {'ip_cidr': const ['127.0.0.0/8'], 'outbound': 'direct'},
+          {
+            'domain_suffix': [..._wbDomainSuffixes],
+            'outbound': 'direct',
+          },
+        ],
+        'final': proxyTag,
+        // No auto_detect_interface: the app (com.vpnapp) is excluded from the
+        // TUN, so sing-box's own outbounds already egress off-tunnel, and the
+        // SOCKS hop to 127.0.0.1 must go via loopback — binding it to the
+        // physical interface fails with "no available network interface".
+      },
+    };
+    return jsonEncode(config);
+  }
+
+  Map<String, dynamic> _buildOlcrtcTun(bool isDesktop) {
+    if (!isDesktop) {
+      // IPv4-only TUN; exclude this app (which hosts the olcRTC engine) so its
+      // RTC/SOCKS sockets bypass the tunnel.
+      return {
+        'type': 'tun',
+        'tag': 'tun-in',
+        'address': [AppConstants.tunAddress],
+        'mtu': AppConstants.tunMtu,
+        'auto_route': true,
+        'strict_route': true,
+        'stack': 'gvisor',
+        'sniff': true,
+        'sniff_override_destination': false,
+        'exclude_package': [_androidAppPackage],
+      };
+    }
+    return {
+      'type': 'tun',
+      'tag': 'tun-in',
+      'inet4_address': AppConstants.tunAddress,
+      'inet6_address': AppConstants.tunAddress6,
+      'mtu': AppConstants.tunMtu,
+      'auto_route': true,
+      'strict_route': true,
+      'stack': 'mixed',
+      'sniff': true,
+      'sniff_override_destination': false,
+    };
+  }
+
   /// Single-server probe: mixed inbound routes all traffic through one outbound.
   String buildSingleOutboundProbeConfig(Server server) {
     final tag = proxyOutboundTag(server);

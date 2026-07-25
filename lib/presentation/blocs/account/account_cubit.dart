@@ -43,39 +43,7 @@ class AccountCubit extends Cubit<AccountState> {
     }
   }
 
-  /// Requests a temporary bootstrap subscription and emits
-  /// [AccountBootstrapping] while the caller brings up the hidden VPN.
-  /// Returns null (and emits an error state) on failure.
-  Future<DeviceBootstrap?> requestBootstrap() async {
-    emit(const AccountBootstrapping());
-    try {
-      await _repository.ensureDeviceInitialized();
-      return await _repository.bootstrap();
-    } on BootstrapLimitException {
-      emit(const AccountError(
-        'Лимит бесплатного доступа исчерпан. Привяжите аккаунт или купите '
-        'подписку.',
-      ));
-      return null;
-    } on BootstrapUnavailableException {
-      emit(const AccountError(
-        'Сервер временно недоступен. Попробуйте ещё раз.',
-      ));
-      return null;
-    } on DeviceUnauthorizedException {
-      emit(const AccountLinkRequired());
-      return null;
-    } on AccountApiException catch (e) {
-      emit(AccountError(e.message));
-      return null;
-    } catch (e) {
-      _log('requestBootstrap failed: $e');
-      emit(AccountError(e.toString()));
-      return null;
-    }
-  }
-
-  /// Surfaces a user-facing failure (e.g. bootstrap connect failed).
+  /// Surfaces a user-facing failure.
   void reportError(String message) => emit(AccountError(message));
 
   /// Starts a one-time Telegram link and begins polling for completion.

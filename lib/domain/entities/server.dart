@@ -11,6 +11,9 @@ class Server extends Equatable {
   /// VK TURN proxy tunnel (legacy WireGuard path).
   static const String protocolVkTurnProxy = 'vk_turn_proxy';
 
+  /// olcRTC transport (WebRTC vp8channel/datachannel over SOCKS).
+  static const String protocolOlcrtc = 'olcrtc';
+
   final String id;
   final String name;
   final String address;
@@ -117,6 +120,7 @@ class Server extends Equatable {
   bool get isTuic => protocol == protocolTuic;
   bool get isVkTurnProxy => protocol == protocolVkTurnProxy;
   bool get isVkTurnTunnel => isVkTurnProxy;
+  bool get isOlcrtc => protocol == protocolOlcrtc;
 
   /// UDP/QUIC protocols — TCP socket ping is invalid.
   bool get isQuicProtocol => isHysteria2 || isTuic;

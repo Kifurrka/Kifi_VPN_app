@@ -14,6 +14,26 @@ class InvalidLinkException implements Exception {
   String toString() => 'InvalidLinkException: $message';
 }
 
+/// Thrown when an olcRTC datachannel connection needs a valid (non-guest,
+/// unexpired) WB account token and none is stored. The presentation layer
+/// catches this to launch the WB WebView login, then retries the connect.
+class OlcrtcTokenRequiredException implements Exception {
+  const OlcrtcTokenRequiredException();
+
+  @override
+  String toString() => 'OlcrtcTokenRequiredException';
+}
+
+/// Thrown when the olcRTC engine could not join the room because it no longer
+/// exists (WB 403 "guests cannot create rooms"). The cached room/uri have been
+/// cleared; the caller should create a fresh room and retry.
+class OlcrtcRoomGoneException implements Exception {
+  const OlcrtcRoomGoneException();
+
+  @override
+  String toString() => 'OlcrtcRoomGoneException';
+}
+
 class StorageException implements Exception {
   final String message;
   const StorageException(this.message);
@@ -66,20 +86,47 @@ class DeviceNotLinkedException implements Exception {
   String toString() => 'DeviceNotLinkedException';
 }
 
-/// Bootstrap re-issue limit exhausted (HTTP 429 on `/device/bootstrap`) —
-/// prompt the user to link or buy a subscription instead.
-class BootstrapLimitException implements Exception {
-  const BootstrapLimitException();
+/// The Yandex-form anonymous channel returned an unexpected/failed response.
+class YandexChannelException implements Exception {
+  final String message;
+  const YandexChannelException(this.message);
 
   @override
-  String toString() => 'BootstrapLimitException';
+  String toString() => 'YandexChannelException: $message';
 }
 
-/// The upstream panel (Marzban) is temporarily unavailable (HTTP 502 on
-/// `/device/bootstrap`) — the caller may retry.
-class BootstrapUnavailableException implements Exception {
-  const BootstrapUnavailableException();
+/// `command=activate` rejected the activation key.
+class YandexActivationFailedException implements Exception {
+  final String message;
+  const YandexActivationFailedException(this.message);
 
   @override
-  String toString() => 'BootstrapUnavailableException';
+  String toString() => 'YandexActivationFailedException: $message';
+}
+
+/// `command=yandex_auth` failed (bad/expired OAuth code, etc).
+class YandexAuthFailedException implements Exception {
+  final String message;
+  const YandexAuthFailedException(this.message);
+
+  @override
+  String toString() => 'YandexAuthFailedException: $message';
+}
+
+/// The device/account has no active subscription (`status=payment_required`).
+class YandexPaymentRequiredException implements Exception {
+  final String message;
+  const YandexPaymentRequiredException(this.message);
+
+  @override
+  String toString() => 'YandexPaymentRequiredException: $message';
+}
+
+/// The encrypted response file never appeared on Yandex.Disk within the
+/// retry window (or was already deleted by the server's TTL sweep).
+class YandexDiskTimeoutException implements Exception {
+  const YandexDiskTimeoutException();
+
+  @override
+  String toString() => 'YandexDiskTimeoutException';
 }

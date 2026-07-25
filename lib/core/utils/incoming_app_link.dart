@@ -10,16 +10,20 @@ class IncomingAppLink {
   static bool isVkTurnLink(Uri uri) =>
       uri.scheme == AppConstants.vkTurnScheme;
 
-  /// Stub unlock link from Telegram bot: `vpnapp://unlock/vk-turn`
+  static bool _isAppScheme(String scheme) =>
+      scheme == AppConstants.deepLinkScheme ||
+      scheme == AppConstants.legacyDeepLinkScheme;
+
+  /// Stub unlock link from Telegram bot: `kifivpn://unlock/vk-turn` (or the
+  /// pre-rename `vpnapp://unlock/vk-turn`, already distributed by the bot).
   static bool isVkTurnProxyUnlock(Uri uri) =>
-      uri.scheme == AppConstants.deepLinkScheme &&
+      _isAppScheme(uri.scheme) &&
       uri.host == AppConstants.vkTurnProxyUnlockDeepLinkHost &&
       uri.pathSegments.isNotEmpty &&
       uri.pathSegments.first == AppConstants.vkTurnProxyUnlockDeepLinkPath;
 
   static String? extractProxyLink(Uri uri, VlessParser parser) {
-    if (uri.scheme == AppConstants.deepLinkScheme &&
-        uri.host == AppConstants.deepLinkHost) {
+    if (_isAppScheme(uri.scheme) && uri.host == AppConstants.deepLinkHost) {
       final raw = parser.extractVlessFromDeepLink(uri);
       if (raw != null && raw.isNotEmpty) return raw;
     } else if (uri.scheme == 'vless' || uri.scheme == 'vmess') {
@@ -31,10 +35,21 @@ class IncomingAppLink {
   }
 
   static String? extractVkSessionUuid(Uri uri) {
-    if (uri.scheme == AppConstants.deepLinkScheme && uri.host == 'uuid') {
+    if (_isAppScheme(uri.scheme) && uri.host == 'uuid') {
       final value = uri.pathSegments.isNotEmpty ? uri.pathSegments.first : '';
       if (value.isNotEmpty) return value;
     }
     return null;
+  }
+
+  /// Yandex OAuth redirect: `kifivpn://oauth-callback?code=...`
+  static bool isYandexOAuthCallback(Uri uri) =>
+      uri.scheme == AppConstants.deepLinkScheme &&
+      uri.host == AppConstants.oauthCallbackHost;
+
+  static String? extractYandexAuthCode(Uri uri) {
+    if (!isYandexOAuthCallback(uri)) return null;
+    final code = uri.queryParameters['code'];
+    return (code != null && code.isNotEmpty) ? code : null;
   }
 }

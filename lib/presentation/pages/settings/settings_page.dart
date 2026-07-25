@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
@@ -17,11 +18,18 @@ import 'package:vless_vpn_app/domain/usecases/set_dev_settings.dart';
 import 'package:vless_vpn_app/presentation/blocs/locale/locale_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
+import 'package:vless_vpn_app/presentation/blocs/theme/theme_customization_cubit.dart';
+import 'package:vless_vpn_app/presentation/pages/split_tunnel/split_tunnel_page.dart';
 import 'package:vless_vpn_app/presentation/widgets/section_header.dart';
 import 'package:vless_vpn_app/presentation/widgets/ambient/ambient_background.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  /// When set (embedded in the header's morph-expand panel), collapses the
+  /// panel instead of navigating home, and replaces the back arrow with a
+  /// close (X) action in the same app-bar row.
+  final VoidCallback? onClose;
+
+  const SettingsPage({super.key, this.onClose});
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -40,6 +48,11 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _devUnlocked = false;
   int _versionTapCount = 0;
   DateTime? _lastVersionTap;
+
+  // Shown in place of the settings list, not via routing — Split Tunnel
+  // stays inside this same panel/window instead of breaking out to a
+  // full-screen route.
+  bool _showSplitTunnel = false;
 
   @override
   void initState() {
@@ -98,6 +111,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_showSplitTunnel) {
+      return SplitTunnelPage(
+        onClose: () => setState(() => _showSplitTunnel = false),
+      );
+    }
+
     final colors = context.colors;
     final strings = context.strings;
     final themeMode = switch (MediaQuery.platformBrightnessOf(context)) {
@@ -109,14 +128,26 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.go(RouteConstants.home),
-          ),
+          toolbarHeight: 40,
+          automaticallyImplyLeading: widget.onClose == null,
+          leading: widget.onClose == null
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: () => context.go(RouteConstants.home),
+                )
+              : null,
           title: Text(
             strings.configTitle,
-            style: AppTypography.display('', color: colors.textPrimary, size: 22),
+            style: AppTypography.display('', color: colors.textPrimary, size: 18),
           ),
+          actions: [
+            if (widget.onClose != null)
+              IconButton(
+                tooltip: 'Закрыть',
+                icon: Icon(Icons.close_rounded, color: colors.textPrimary),
+                onPressed: widget.onClose,
+              ),
+          ],
         ),
         body: ListView(
           padding: const EdgeInsets.all(16),
@@ -127,7 +158,7 @@ class _SettingsPageState extends State<SettingsPage> {
               iconColor: AppColors.primary,
               title: strings.splitTunneling,
               subtitle: strings.routingSubtitle(isDesktopVpn),
-              onTap: () => context.go(RouteConstants.splitTunnel),
+              onTap: () => setState(() => _showSplitTunnel = true),
               trailing:
                   Icon(Icons.chevron_right_rounded, color: colors.textSecondary),
             ),
@@ -198,6 +229,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 size: 20,
               ),
             ),
+            const _ColorCustomizationSection(),
             SectionHeader(title: strings.systemInfoSection),
             _SettingsTile(
               icon: Icons.article_outlined,
@@ -812,5 +844,144 @@ class _SettingsTile extends StatelessWidget {
         trailing: trailing,
       ),
     );
+  }
+}
+
+/// Lets the user override the app's key theme colors (primary, accent, VPN
+/// status colors). Applies live via [ThemeCustomizationCubit] to anything
+/// that reads colors through `Theme.of`/`context.colors` — buttons,
+/// switches, focus borders, the nav bar, status chips built from these.
+///
+/// It does *not* reach the many places that reference `AppColors.primary`
+/// etc. directly as compile-time constants — those keep the original
+/// indigo/teal regardless. A full "any color anywhere" rework would mean
+/// replacing every such literal with a theme lookup across the codebase.
+class _ColorCustomizationSection extends StatelessWidget {
+  const _ColorCustomizationSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.watch<ThemeCustomizationCubit>();
+    final custom = cubit.state;
+    final colors = context.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(title: 'Цвета оформления'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text(
+            'Меняет основные цвета интерфейса — кнопки, акценты, статусы. '
+            'Часть иконок в приложении зашита жёстко и цвет не меняет.',
+            style: AppTypography.mono('', color: colors.textSecondary, size: 11),
+          ),
+        ),
+        _ColorPickTile(
+          label: 'Основной цвет',
+          color: custom.primary ?? AppColors.primary,
+          onPick: (c) => context.read<ThemeCustomizationCubit>().setPrimary(c),
+        ),
+        _ColorPickTile(
+          label: 'Акцент',
+          color: custom.accent ?? AppColors.accent,
+          onPick: (c) => context.read<ThemeCustomizationCubit>().setAccent(c),
+        ),
+        _ColorPickTile(
+          label: 'Статус: подключено',
+          color: custom.connected ?? AppColors.connected,
+          onPick: (c) =>
+              context.read<ThemeCustomizationCubit>().setConnected(c),
+        ),
+        _ColorPickTile(
+          label: 'Статус: подключение',
+          color: custom.connecting ?? AppColors.connecting,
+          onPick: (c) =>
+              context.read<ThemeCustomizationCubit>().setConnecting(c),
+        ),
+        _ColorPickTile(
+          label: 'Статус: отключено',
+          color: custom.disconnected ?? AppColors.disconnected,
+          onPick: (c) =>
+              context.read<ThemeCustomizationCubit>().setDisconnected(c),
+        ),
+        if (custom.isCustomized)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: TextButton.icon(
+              onPressed: () =>
+                  context.read<ThemeCustomizationCubit>().resetAll(),
+              icon: const Icon(Icons.restart_alt_rounded, size: 18),
+              label: const Text('Сбросить цвета по умолчанию'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ColorPickTile extends StatelessWidget {
+  final String label;
+  final Color color;
+  final ValueChanged<Color> onPick;
+
+  const _ColorPickTile({
+    required this.label,
+    required this.color,
+    required this.onPick,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return _SettingsCard(
+      child: ListTile(
+        onTap: () => _openPicker(context),
+        leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(color: colors.border),
+          ),
+        ),
+        title: Text(
+          label,
+          style: AppTypography.heading('', color: colors.textPrimary, size: 15),
+        ),
+        trailing:
+            Icon(Icons.chevron_right_rounded, color: colors.textSecondary),
+      ),
+    );
+  }
+
+  Future<void> _openPicker(BuildContext context) async {
+    Color picked = color;
+    final result = await showDialog<Color>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(label),
+        content: SingleChildScrollView(
+          child: ColorPicker(
+            pickerColor: color,
+            onColorChanged: (c) => picked = c,
+            enableAlpha: false,
+            labelTypes: const [],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, picked),
+            child: const Text('Готово'),
+          ),
+        ],
+      ),
+    );
+    if (result != null) onPick(result);
   }
 }

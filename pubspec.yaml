@@ -42,6 +42,10 @@ dependencies:
   # Networking (future subscription URL support)
   dio: ^5.4.3
 
+  # RSA-OAEP / AES-GCM crypto for the anonymous Yandex-form account channel
+  pointycastle: ^3.9.1
+  basic_utils: ^5.7.0
+
   # Permissions
   permission_handler: ^11.3.1
 
@@ -52,6 +56,7 @@ dependencies:
   intl: ^0.20.2
   google_fonts: ^6.2.1
   webview_flutter: ^4.10.0
+  flutter_colorpicker: ^1.1.0
 
   # Desktop / Windows VPN core
   ffi: ^2.1.3

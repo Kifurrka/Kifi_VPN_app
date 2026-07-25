@@ -2,6 +2,9 @@ import 'package:vless_vpn_app/services/vk_turn_calibration_overrides.dart';
 import 'package:vless_vpn_app/services/tunnel_config_storage.dart';
 import 'package:vless_vpn_app/services/vk_turn_proxy_service.dart';
 import 'package:vless_vpn_app/domain/usecases/get_split_tunnel_config.dart';
+import 'package:vless_vpn_app/core/olcrtc/olcrtc_connector.dart';
+import 'package:vless_vpn_app/core/olcrtc/olcrtc_native_channel.dart';
+import 'package:vless_vpn_app/core/olcrtc/olcrtc_service.dart';
 import 'package:vless_vpn_app/core/utils/app_log.dart';
 import 'package:vless_vpn_app/core/utils/singbox_config_builder.dart';
 import 'package:vless_vpn_app/core/utils/vk_turn_wg_key_log.dart';
@@ -40,6 +43,16 @@ class VpnRepositoryImpl implements VpnRepository {
     _log('  sni=${server.serverName}');
     _log('  fingerprint=${server.fingerprint}');
     _log('  split mode=${splitTunnelConfig.mode} | enabledPkgs=${splitTunnelConfig.enabledPackages.length}');
+
+    if (server.isOlcrtc) {
+      _log('olcRTC server — delegating to OlcrtcConnector');
+      await OlcrtcConnector(
+        datasource: _datasource,
+        configBuilder: _configBuilder,
+      ).connect(server);
+      _log('connect: olcRTC tunnel up');
+      return;
+    }
 
     final enabledPackages = splitTunnelConfig.enabledPackages;
     final splitMode = switch (splitTunnelConfig.mode) {
@@ -109,6 +122,16 @@ class VpnRepositoryImpl implements VpnRepository {
     } catch (e, st) {
       _logError('disconnect ERROR: $e\n$st');
       rethrow;
+    } finally {
+      // Tear down olcRTC only if it was actually used this session — otherwise
+      // this must NOT load libolcrtc.so (a second Go runtime whose GC adds
+      // jank). clearProtector is a no-op until a protector was installed.
+      try {
+        await const OlcrtcNativeChannel().clearProtector();
+        await OlcrtcService.teardownIfTouched();
+      } catch (e) {
+        _logError('disconnect: olcRTC teardown error: $e');
+      }
     }
   }
 

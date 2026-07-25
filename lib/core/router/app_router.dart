@@ -4,6 +4,7 @@ import 'package:vless_vpn_app/core/constants/app_constants.dart';
 import 'package:vless_vpn_app/core/constants/route_constants.dart';
 import 'package:vless_vpn_app/core/di/injection.dart';
 import 'package:vless_vpn_app/presentation/blocs/account/account_cubit.dart';
+import 'package:vless_vpn_app/presentation/blocs/yandex_account/yandex_account_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/server_list/server_list_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/split_tunnel/split_tunnel_cubit.dart';
 import 'package:vless_vpn_app/presentation/blocs/vpn_connection/vpn_connection_bloc.dart';
@@ -73,6 +74,9 @@ final GoRouter appRouter = GoRouter(
                 BlocProvider.value(value: serverListCubit),
               BlocProvider<AccountCubit>(
                 create: (_) => sl<AccountCubit>()..load(),
+              ),
+              BlocProvider<YandexAccountCubit>(
+                create: (_) => sl<YandexAccountCubit>()..restoreCached(),
               ),
             ],
             child: const AccountPage(),

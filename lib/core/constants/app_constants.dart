@@ -8,8 +8,14 @@ class AppConstants {
       bool.fromEnvironment('ACCOUNT_ENABLED', defaultValue: true);
 
   static const String appName = 'KIFI VPN';
-  static const String deepLinkScheme = 'vpnapp';
+  static const String deepLinkScheme = 'kifivpn';
+  /// Pre-rename scheme (was `deepLinkScheme` until the Yandex OAuth
+  /// integration required `kifivpn`). Bot-issued links using the old scheme
+  /// are already out in the wild, so every non-OAuth deep-link check must
+  /// keep accepting it — only the new `oauth-callback` host is kifivpn-only.
+  static const String legacyDeepLinkScheme = 'vpnapp';
   static const String deepLinkHost = 'add';
+  static const String oauthCallbackHost = 'oauth-callback';
 
   // Platform channel identifiers
   static const String methodChannelName = 'com.vpnapp/singbox';
@@ -50,9 +56,6 @@ class AppConstants {
 
   static const String vkTurnProxyServerId = '__vk_turn_proxy__';
 
-  /// Hidden source group for temporary bootstrap nodes (never shown in the
-  /// list; used only to reach Telegram/payment before the device is linked).
-  static const String bootstrapGroupId = '__bootstrap__';
   static const String vkTurnProxyListenAddr = '127.0.0.1:9000';
   static const int vkTurnParallelTunnels = 16;
   static const int vkTurnHubListenPorts = 1;
@@ -80,6 +83,21 @@ class AppConstants {
   static const String vkTurnScheme = 'vk-turn';
   static const String vkTurnProxyDefaultDns = '1.1.1.1';
 
+  // olcRTC (new WebRTC/SOCKS transport)
+  static const String olcrtcScheme = 'olcrtc';
+  static const String olcrtcDefaultCarrier = 'wbstream';
+  static const String olcrtcDefaultTransport = 'datachannel';
+  static const String olcrtcDefaultDns = '8.8.8.8:53';
+  static const int olcrtcDefaultSocksPort = 10809;
+  /// Subscription group and ephemeral server id for the wake-on-demand olcRTC
+  /// entry that appears as an ordinary subscription tile.
+  static const String olcrtcGroupId = 'olcRTC';
+  static const String olcrtcLiveServerId = 'olcrtc-live';
+  /// Connect/send timeout for the /olcrtc/wake call. Kept short so a
+  /// whitelist-blocked account host on LTE fails over to the cached uri fast
+  /// instead of hanging on the full account-API timeout.
+  static const Duration olcrtcWakeConnectTimeout = Duration(seconds: 5);
+
   // VK TURN profile fields (Hive)
   static const String tunnelProfileTurnPortKey = 'tunnel_profile_turn_port';
   static const String tunnelTurnModeKey = 'tunnel_turn_mode';
@@ -97,6 +115,13 @@ class AppConstants {
   static const String splitTunnelModeKey = 'split_tunnel_mode';
   static const String splitTunnelPackagesKey = 'split_tunnel_packages';
   static const String themeKey = 'theme_mode';
+
+  // Custom theme color overrides (ARGB ints); unset = use AppTheme default.
+  static const String themeCustomPrimaryKey = 'theme_custom_primary';
+  static const String themeCustomAccentKey = 'theme_custom_accent';
+  static const String themeCustomConnectedKey = 'theme_custom_connected';
+  static const String themeCustomConnectingKey = 'theme_custom_connecting';
+  static const String themeCustomDisconnectedKey = 'theme_custom_disconnected';
 
   // Localization
   static const String languageKey = 'app_language';
@@ -116,8 +141,9 @@ class AppConstants {
   static const String subscriptionRefreshIntervalKey = 'subscription_refresh_interval_min';
   static const String subscriptionGroupOrderKey = 'subscription_group_order';
 
-  // How old a subscription must be before auto-refresh triggers (in minutes)
-  static const int subscriptionRefreshIntervalMin = 60;
+  // How old a subscription must be before auto-refresh triggers (in
+  // minutes). Default is once a day.
+  static const int subscriptionRefreshIntervalMin = 1440;
 
   /// User-selectable subscription auto-refresh intervals (minutes). 0 = off.
   static const List<int> subscriptionRefreshIntervalOptions = [
@@ -197,4 +223,86 @@ class AppConstants {
 
   /// Give up polling for a device link after this long.
   static const Duration deviceLinkPollTimeout = Duration(minutes: 5);
+
+  // ── Anonymous Yandex-form account channel ─────────────────────────────
+  // See server integration doc: RSA-OAEP+AES-GCM encrypted requests routed
+  // through a public Yandex Form, responses picked up from a public
+  // Yandex.Disk folder.
+  static const String yandexChannelBaseUrl =
+      'https://yandex.k1f1.xyz/api/webhooks/yandex-form';
+
+  /// Bundled fallback for `GET $yandexChannelBaseUrl/public-key`.
+  ///
+  /// That endpoint is a direct connection to the operator's own VPS
+  /// (`yandex.k1f1.xyz` is just a hostname — it is not actually Yandex
+  /// infrastructure), unlike every other call in this flow, which only ever
+  /// touches genuine `*.yandex.ru`/`*.yandex.net` hosts. Mobile-carrier
+  /// "free/whitelisted" data plans that pass through real Yandex traffic
+  /// have been observed timing out on this one direct call. Since the key
+  /// only changes when the operator rotates it manually, bundling the last
+  /// known value lets the whole login flow work without ever touching the
+  /// VPS directly; a live refresh is still attempted opportunistically in
+  /// the background to pick up rotations, but never blocks login.
+  static const String yandexChannelDefaultPublicKeyPem =
+      '-----BEGIN PUBLIC KEY-----\n'
+      'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm3xEkNbUSDu+IKzxFsMS\n'
+      'PsSSCoDS13UcMH9qHMsbr27vyJ1ClrMRYPYSnFghe1wZIcB5OW+adCszuMa5+Jgh\n'
+      'FqRwMqfNK4OJUNppvO4W1KT/gq166dlWprte6XFClYt4GNLrVCtNZVliq6w9K/Da\n'
+      'Vi8tZf+eUKVw4PNDBfZPFPs3ANKir1Essy1iMCh5L5SuwIqoKj2GOtKW2S67qNY0\n'
+      '8Js53ucKOmHFOHBBzFO+JHWzbYbpsukA3vXHMGwHd+617iExPPEPdK6RAwknEnpd\n'
+      '6YUtpAWpf9W7a/L1JTkgTOy8Us4zUwqI8Aqou1c+oWXJ4WkZJhrrMLRt02lqCpuK\n'
+      'eQIDAQAB\n'
+      '-----END PUBLIC KEY-----\n';
+  static const String yandexChannelDefaultDiskFolder =
+      'https://disk.yandex.ru/d/--GMT81at0vFyQ';
+
+  /// Public Yandex Form the client submits (via prefilled query params) to
+  /// reach the webhook. The webhook path secret itself is baked into the
+  /// form's own integration and is never exposed to the client.
+  static const String yandexChannelFormUrl =
+      'https://forms.yandex.ru/u/6a636b414936398315c66b49/';
+
+  /// Maps request fields to the form's `answer_short_text_<id>` field names.
+  static const String yandexChannelFieldFileId =
+      'answer_short_text_9008984155304220';
+  static const String yandexChannelFieldEncryptedSecretKey =
+      'answer_short_text_9008984155321272';
+  static const String yandexChannelFieldDeviceUuid =
+      'answer_short_text_9008984155332448';
+  static const String yandexChannelFieldCommand =
+      'answer_short_text_9008984155347322';
+  static const String yandexChannelFieldActivationKey =
+      'answer_short_text_9008984155362680';
+  static const String yandexChannelFieldYandexAuthCode =
+      'answer_short_text_9008984155379890';
+  static const String yandexChannelFieldPromoCode =
+      'answer_short_text_9008984191197072';
+  static const String yandexChannelFieldOlcrtcRoom =
+      'answer_short_text_9008984192461716';
+  static const String yandexChannelFieldOlcrtcTransport =
+      'answer_short_text_9008984192468944';
+
+  static const Duration yandexChannelHttpTimeout = Duration(seconds: 15);
+
+  /// How long (and how often) to poll Yandex.Disk for the encrypted response
+  /// file after submitting the form.
+  //
+  // Server-side publishing has since sped up considerably (the ~3.5 min lag
+  // observed early on is gone), so poll tightly for a snappy feel. The
+  // 5-minute ceiling stays as a safety net for an occasional slow webhook,
+  // not the expected case.
+  static const Duration yandexChannelDiskPollTimeout = Duration(minutes: 5);
+  static const Duration yandexChannelDiskPollInterval =
+      Duration(milliseconds: 800);
+
+  // Yandex OAuth (yandex_auth command)
+  static const String yandexOAuthClientId =
+      'd83141e766ec4d8483041b8089fd9686';
+  static const String yandexOAuthRedirectUri =
+      '$deepLinkScheme://$oauthCallbackHost';
+  static const String yandexOAuthAuthorizeUrl =
+      'https://oauth.yandex.ru/authorize'
+      '?response_type=code'
+      '&client_id=$yandexOAuthClientId'
+      '&redirect_uri=$yandexOAuthRedirectUri';
 }
